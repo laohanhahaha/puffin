@@ -1,0 +1,99 @@
+name: CI
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  python:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.10', '3.13']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m pip install pytest
+      # The Windows jobs exercise the tools without an explicit ripgrep binary.
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ripgrep
+          echo "PUFFIN_TEST_RG=$(command -v rg)" >> "$GITHUB_ENV"
+      - run: python -m pytest -q -m "not slow"
+
+  python-full:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m pip install pytest ruff
+      - run: ruff check .
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y ripgrep
+          echo "PUFFIN_TEST_RG=$(command -v rg)" >> "$GITHUB_ENV"
+      - run: python -m pytest -q
+
+  gateway:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: gateway
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        id: python
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: python -m pip install pytest
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+        env:
+          PUFFIN_PYTHON: ${{ steps.python.outputs.python-path }}
+      - run: npm run lint
+
+      - run: python -m demo.run --smoke
+        working-directory: .
+
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run build
+        env:
+          VITE_GATEWAY: mock
+      - run: npm run build
+        env:
+          VITE_GATEWAY: real
+      - run: npm run lint

@@ -1,0 +1,9 @@
+{
+  "name":"fix-and-review", "description":"修复问题，人工审阅草稿 PR 后处理一轮评审意见。",
+  "inputs":{"task":{"maxLength":2000}},
+  "nodes":[
+    {"id":"fix","type":"agent","mode":"run","task":"{{inputs.task}}","approvalMode":"ask","publish":true},
+    {"id":"review","type":"approval","title":"确认已审阅 {{nodes.fix.prUrl}}？"},
+    {"id":"round1","type":"agent","mode":"follow_up","of":"fix","approvalMode":"ask","publish":true,"note":"按评审意见修改"}
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "provider": "deepseek",
+  "model": "deepseek-v4-pro",
+  "commit": "99ce9f586e9436fefdba07f0bcd5c4d60e8c70f7",
+  "max_run_tokens": 100000,
+  "date": "2026-11-22",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "runs": 10,
+  "deliveries": 7,
+  "by_task": {
+    "node-fix": 1,
+    "py-conflict": 1,
+    "py-docs-api": 0,
+    "py-feature": 2,
+    "py-fix-bug": 2,
+    "py-rename": 1
+  },
+  "delivery_rate": 0.7,
+  "suspicious": 0,
+  "fix_rounds": {
+    "0": 10
+  },
+  "failures": {
+    "budget": 2,
+    "model_error": 1
+  },
+  "total_tokens": 158403,
+  "estimated_runs": 0,
+  "median_steps": 16.0,
+  "median_tokens": 13102.0,
+  "median_duration_ms": 41301.5
+}

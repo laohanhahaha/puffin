@@ -1,0 +1,136 @@
+{
+  "artifact_type": "context-ablation-v2",
+  "captured_at": "2026-11-22T04:16:06.275769Z",
+  "config_count": 12,
+  "configs": [
+    {
+      "avg_full_prompt_chars": 4684.0,
+      "avg_prompt_compression_ratio": 0.0,
+      "avg_raw_prompt_chars": 4684.0,
+      "current_request_preserved_rate": 1.0,
+      "history_level": "short",
+      "id": "short-low-short",
+      "note_level": "low",
+      "request_level": "short"
+    },
+    {
+      "avg_full_prompt_chars": 4756.0,
+      "avg_prompt_compression_ratio": 0.0,
+      "avg_raw_prompt_chars": 4756.0,
+      "current_request_preserved_rate": 1.0,
+      "history_level": "short",
+      "id": "short-low-long",
+      "note_level": "low",
+      "request_level": "long"
+    },
+    {
+      "avg_full_prompt_chars": 4882.0,
+      "avg_prompt_compression_ratio": 0.0,
+      "avg_raw_prompt_chars": 4882.0,
+      "current_request_preserved_rate": 1.0,
+      "history_level": "short",
+      "id": "short-high-short",
+      "note_level": "high",
+      "request_level": "short"
+    },
+    {
+      "avg_full_prompt_chars": 4954.0,
+      "avg_prompt_compression_ratio": 0.0,
+      "avg_raw_prompt_chars": 4954.0,
+      "current_request_preserved_rate": 1.0,
+      "history_level": "short",
+      "id": "short-high-long",
+      "note_level": "high",
+      "request_level": "long"
+    },
+    {
+      "avg_full_prompt_chars": 5604.0,
+      "avg_prompt_compression_ratio": 0.15931593159315932,
+      "avg_raw_prompt_chars": 6666.0,
+      "current_request_preserved_rate": 1.0,
+      "history_level": "medium",
+      "id": "medium-low-short",
+      "note_level": "low",
+      "request_level": "short"
+    },
+    {
+      "avg_full_prompt_chars": 5676.0,
+      "avg_prompt_compression_ratio": 0.15761353517364202,
+      "avg_raw_prompt_chars": 6738.0,
+      "current_request_preserved_rate": 1.0,
+      "history_level": "medium",
+      "id": "medium-low-long",
+      "note_level": "low",
+      "request_level": "long"
+    },
+    {
+      "avg_full_prompt_chars": 5802.0,
+      "avg_prompt_compression_ratio": 0.1547202797202797,
+      "avg_raw_prompt_chars": 6864.0,
+      "current_request_preserved_rate": 1.0,
+      "history_level": "medium",
+      "id": "medium-high-short",
+      "note_level": "high",
+      "request_level": "short"
+    },
+    {
+      "avg_full_prompt_chars": 5874.0,
+      "avg_prompt_compression_ratio": 0.15311418685121106,
+      "avg_raw_prompt_chars": 6936.0,
+      "current_request_preserved_rate": 1.0,
+      "history_level": "medium",
+      "id": "medium-high-long",
+      "note_level": "high",
+      "request_level": "long"
+    },
+    {
+      "avg_full_prompt_chars": 6454.0,
+      "avg_prompt_compression_ratio": 0.3310530679933665,
+      "avg_raw_prompt_chars": 9648.0,
+      "current_request_preserved_rate": 1.0,
+      "history_level": "long",
+      "id": "long-low-short",
+      "note_level": "low",
+      "request_level": "short"
+    },
+    {
+      "avg_full_prompt_chars": 6526.0,
+      "avg_prompt_compression_ratio": 0.3286008230452675,
+      "avg_raw_prompt_chars": 9720.0,
+      "current_request_preserved_rate": 1.0,
+      "history_level": "long",
+      "id": "long-low-long",
+      "note_level": "low",
+      "request_level": "long"
+    },
+    {
+      "avg_full_prompt_chars": 6652.0,
+      "avg_prompt_compression_ratio": 0.3243956936827138,
+      "avg_raw_prompt_chars": 9846.0,
+      "current_request_preserved_rate": 1.0,
+      "history_level": "long",
+      "id": "long-high-short",
+      "note_level": "high",
+      "request_level": "short"
+    },
+    {
+      "avg_full_prompt_chars": 6724.0,
+      "avg_prompt_compression_ratio": 0.32204073401895544,
+      "avg_raw_prompt_chars": 9918.0,
+      "current_request_preserved_rate": 1.0,
+      "history_level": "long",
+      "id": "long-high-long",
+      "note_level": "high",
+      "request_level": "long"
+    }
+  ],
+  "schema_version": 2,
+  "summary": {
+    "avg_full_prompt_chars": 5715.666666666667,
+    "avg_prompt_compression_ratio": 0.16090452100654962,
+    "avg_raw_prompt_chars": 7134.333333333333,
+    "current_request_preserved_rate": 1.0,
+    "max_prompt_compression_ratio": 0.3310530679933665,
+    "min_prompt_compression_ratio": 0.0
+  }
+}

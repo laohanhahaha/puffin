@@ -1,0 +1,8 @@
+{
+  "provider": "deepseek",
+  "model": "deepseek-v4.1-flash",
+  "commit": "051480c7be033c0940bbb778e3f03da53f7ae230",
+  "max_run_tokens": 100000,
+  "date": "2026-11-22",
+  "platform": "Windows-11-10.0.26200-SP0"
+}

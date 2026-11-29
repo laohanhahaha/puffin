@@ -1,0 +1,21 @@
+{
+  "plan": [
+    "<tool>{\"name\":\"load_skill\",\"args\":{\"name\":\"pytest-style\"}}</tool>",
+    "{\"goal\": \"Correct the return value\", \"subtasks\": [{\"id\": \"s1\", \"title\": \"Correct value\", \"files\": [\"calc.py\"], \"acceptance\": \"Both checks pass\", \"status\": \"pending\"}], \"test_command\": \"python check.py\", \"docs_to_update\": []}"
+  ],
+  "execute": {
+    "s1": [
+      "<tool>{\"name\": \"write_file\", \"args\": {\"path\": \"calc.py\", \"content\": \"# fixed\\ndef value(): return 0\\n\"}}</tool>",
+      "<final>done</final>"
+    ]
+  },
+  "fix": [
+    [
+      "<tool>{\"name\": \"write_file\", \"args\": {\"path\": \"calc.py\", \"content\": \"# corrected\\ndef value(): return 2\\n\"}}</tool>",
+      "<final>done</final>"
+    ]
+  ],
+  "sync": [
+    "<final>{\"tests_reason\":\"Existing assertions cover this return value.\"}</final>"
+  ]
+}

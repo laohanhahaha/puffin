@@ -1,0 +1,5 @@
+# 统一用 LF。Windows 上 Python 的 write_text 和部分编辑器默认写 CRLF，这里让 git 在提交时纠正。
+* text=auto eol=lf
+*.png binary
+*.webp binary
+*.woff2 binary

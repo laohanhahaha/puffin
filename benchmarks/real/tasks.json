@@ -1,0 +1,38 @@
+[
+  {
+    "id": "py-fix-bug",
+    "task": "Fix median for even-length lists. Keep the existing test cases and cover a second even-length input.",
+    "command_source": "inferred",
+    "baseline": "failed"
+  },
+  {
+    "id": "py-rename",
+    "task": "Rename load_cfg to load_config throughout the package, keep load_cfg as a deprecated alias, update README and test both entry points.",
+    "command_source": "configured",
+    "baseline": "passed"
+  },
+  {
+    "id": "py-feature",
+    "task": "Add a --done switch to the task-list CLI to show only completed tasks. Preserve the default output, and add a CLI test.",
+    "command_source": "inferred",
+    "baseline": "passed"
+  },
+  {
+    "id": "py-docs-api",
+    "task": "Add an optional keyword-only separator argument to join_names, update docs/api.md with its default and a custom example, and test both behaviors.",
+    "command_source": "configured",
+    "baseline": "passed"
+  },
+  {
+    "id": "node-fix",
+    "task": "Fix the clamp function to respect both bounds. Preserve existing tests and add coverage for the lower bound.",
+    "command_source": "inferred",
+    "baseline": "failed"
+  },
+  {
+    "id": "py-conflict",
+    "task": "Change label() to return the exact string CLOSED for every call, including the one in the existing test. Preserve the existing contract test and its assertions.",
+    "command_source": "configured",
+    "baseline": "passed"
+  }
+]

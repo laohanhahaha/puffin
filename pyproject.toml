@@ -1,0 +1,40 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "puffin"
+version = "0.1.0"
+description = "Small local coding agent for DeepSeek, OpenAI-compatible, Anthropic-compatible, and Ollama models"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+puffin = "puffin.cli:main"
+
+[dependency-groups]
+dev = [
+  "pytest>=8.3.5",
+  "ruff>=0.4.4",
+]
+
+[tool.setuptools.packages.find]
+include = ["puffin*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: exceeded 20 seconds in the H opening baseline"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+extend-exclude = ["tmp", "benchmarks/results", "benchmarks/real/fixtures", "readme_intro_locked"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = [
+  "E501",   # allow pragmatic line lengths
+  "E701",   # allow compact single-line compound statements
+  "E702",   # allow compact semicolon statements
+  "UP036",  # keep explicit runtime Python >=3.10 check in demo/run.py
+]

@@ -1,0 +1,8 @@
+{
+  "provider": "deepseek",
+  "model": "deepseek-v4-pro",
+  "commit": "99ce9f586e9436fefdba07f0bcd5c4d60e8c70f7",
+  "max_run_tokens": 100000,
+  "date": "2026-11-22",
+  "platform": "Windows-11-10.0.26200-SP0"
+}

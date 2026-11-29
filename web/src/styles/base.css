@@ -1,0 +1,348 @@
+/* 设计系统：Linear / Vercel / Codex 精密极客风。
+   深色：深邃纯黑底 + 极细半透明高光边框 + 柔和顶光层次 + 克制靛青聚焦与琥珀审批点缀。
+   浅色：纯净白灰高对比 + 细腻卡片阴影。
+   字号三档随 density 缩放；所有动效遵循 prefers-reduced-motion。 */
+:root {
+  --bg: #09090b;
+  --side: #0d0d10;
+  --surface: #121216;
+  --raised: #19191f;
+  --hover: rgba(255, 255, 255, 0.055);
+  --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.15);
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  --text: #f4f4f6;
+  --text-2: #a1a1aa;
+  --text-3: #71717a;
+
+  --brand: #e4e4e7;
+  --brand-solid: #f4f4f5;
+  --brand-ink: #09090b;
+  --brand-soft: rgba(255, 255, 255, 0.08);
+  --brand-glow: rgba(255, 255, 255, 0.18);
+  --ambient: radial-gradient(860px 340px at 50% -150px, rgba(255, 255, 255, 0.045), transparent 72%);
+
+  --accent: #f5b14c;
+  --accent-wash: linear-gradient(180deg, rgba(245, 177, 76, 0.1), rgba(245, 177, 76, 0.04));
+  --accent-line: rgba(245, 177, 76, 0.36);
+  --good: #34d399;
+  --bad: #f87171;
+  --add-bg: rgba(52, 211, 153, 0.1);
+  --del-bg: rgba(248, 113, 113, 0.1);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45), var(--highlight);
+  --shadow-md: 0 10px 30px -12px rgba(0, 0, 0, 0.72), var(--highlight);
+  --shadow-lg: 0 22px 54px -20px rgba(0, 0, 0, 0.85), var(--highlight);
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --sans: 'IBM Plex Sans', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, 'Microsoft YaHei UI', monospace;
+
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 15px;
+
+  --r-sm: 7px;
+  --r-md: 11px;
+  --r-lg: 16px;
+
+  color-scheme: dark;
+  font-family: var(--sans);
+  font-size: var(--fs-md);
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  scrollbar-color: var(--line-strong) transparent;
+  scrollbar-width: thin;
+}
+
+:root[data-theme='light'] {
+  --bg: #ffffff;
+  --side: #fafafa;
+  --surface: #ffffff;
+  --raised: #f4f4f5;
+  --hover: rgba(9, 9, 11, 0.045);
+  --line: rgba(9, 9, 11, 0.085);
+  --line-strong: rgba(9, 9, 11, 0.16);
+  --highlight: inset 0 1px 0 rgba(255, 255, 255, 0.8);
+
+  --text: #09090b;
+  --text-2: #52525b;
+  --text-3: #71717a;
+
+  --brand: #18181b;
+  --brand-solid: #18181b;
+  --brand-ink: #ffffff;
+  --brand-soft: rgba(9, 9, 11, 0.06);
+  --brand-glow: rgba(9, 9, 11, 0.14);
+  --ambient: radial-gradient(860px 340px at 50% -160px, rgba(9, 9, 11, 0.03), transparent 72%);
+
+  --accent: #b45309;
+  --accent-wash: linear-gradient(180deg, rgba(245, 158, 11, 0.1), rgba(245, 158, 11, 0.04));
+  --accent-line: rgba(217, 119, 6, 0.38);
+  --good: #059669;
+  --bad: #dc2626;
+  --add-bg: rgba(5, 150, 105, 0.09);
+  --del-bg: rgba(220, 38, 38, 0.08);
+
+  --shadow-sm: 0 1px 2px rgba(9, 9, 11, 0.06);
+  --shadow-md: 0 8px 24px -10px rgba(9, 9, 11, 0.12), 0 1px 2px rgba(9, 9, 11, 0.04);
+  --shadow-lg: 0 20px 48px -18px rgba(9, 9, 11, 0.16), 0 2px 6px rgba(9, 9, 11, 0.04);
+
+  color-scheme: light;
+}
+
+:root[data-density='compact'] {
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 14px;
+  line-height: 1.5;
+}
+
+:root[data-density='comfortable'] {
+  --fs-xs: 13px;
+  --fs-sm: 14px;
+  --fs-md: 16px;
+  line-height: 1.7;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  transition: background-color 0.22s var(--ease), color 0.22s var(--ease);
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ol,
+ul,
+pre,
+figure {
+  margin: 0;
+}
+
+ol,
+ul {
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+code,
+pre,
+kbd {
+  font-family: var(--mono);
+  font-size: var(--fs-xs);
+  font-variant-ligatures: none;
+}
+
+::selection {
+  background: var(--brand-glow);
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+/* 精致滚动条 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--line-strong);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-3);
+}
+
+/* 按钮体系：主要（高对比实体）、次要（精密玻璃描边）、文字（克制无边框） */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 13px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--text);
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color 0.16s var(--ease),
+    border-color 0.16s var(--ease),
+    color 0.16s var(--ease),
+    transform 0.14s var(--ease),
+    box-shadow 0.16s var(--ease);
+}
+.btn:hover:not(:disabled) {
+  background: var(--raised);
+  border-color: var(--text-3);
+}
+.btn:active:not(:disabled) {
+  transform: scale(0.975);
+}
+.btn:disabled {
+  opacity: 0.42;
+}
+.btn-primary {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: 0 2px 10px -2px rgba(0, 0, 0, 0.45);
+}
+.btn-primary:hover:not(:disabled) {
+  border-color: var(--text);
+  background: var(--text);
+  opacity: 0.9;
+  transform: translateY(-0.5px);
+}
+.btn-primary:active:not(:disabled) {
+  transform: scale(0.975);
+}
+.btn-text {
+  height: auto;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
+  font-weight: 400;
+  transition: color 0.15s var(--ease), background-color 0.15s var(--ease);
+}
+.btn-text:hover {
+  color: var(--text);
+  background: var(--hover);
+}
+.btn kbd {
+  font-family: var(--mono);
+  font-size: 11px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(128, 128, 128, 0.2);
+  opacity: 0.8;
+}
+
+.dim {
+  color: var(--text-3);
+}
+
+/* 全局微动效关键帧 */
+@keyframes pulse {
+  50% {
+    opacity: 0.38;
+  }
+}
+
+@keyframes glowPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 177, 76, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 5px rgba(245, 177, 76, 0);
+  }
+}
+
+@keyframes fadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideInRight {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes popIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

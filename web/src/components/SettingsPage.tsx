@@ -1,0 +1,407 @@
+import { useCallback, useEffect, useState } from 'react'
+import { resetSettings, updateSettings, useSettings, type DensityMode, type ThemeMode } from '../settings'
+import { exitView, gateway, href, realMode, setWorkspace, useGateway, type SettingsSection } from '../store'
+import type { ApprovalMode, GatewayRuntimeSettings } from '../types'
+import { GitHubConnection } from './GitHubConnection'
+import { ModelsSettings } from './ModelsSettings'
+
+const NAV: { id: SettingsSection; label: string; desc: string }[] = [
+  { id: 'appearance', label: '外观与界面', desc: '主题配色、字号密度与步骤流默认展开' },
+  { id: 'models', label: '模型配置', desc: '手动添加多厂商与第三方中转模型，设置默认工作模型' },
+  { id: 'tasks', label: '任务与审批', desc: '新任务默认值、快捷键与桌面通知' },
+  { id: 'workspace', label: '工作空间与同步', desc: '默认仓库、启动同步与 GitHub 连接' },
+  { id: 'gateway', label: '网关与安全', desc: '只读运行策略、白名单与模型环境' },
+]
+
+const THEMES: { id: ThemeMode; label: string }[] = [
+  { id: 'dark', label: '深色' },
+  { id: 'light', label: '浅色' },
+  { id: 'system', label: '跟随系统' },
+]
+
+const DENSITIES: { id: DensityMode; label: string }[] = [
+  { id: 'compact', label: '紧凑' },
+  { id: 'standard', label: '标准' },
+  { id: 'comfortable', label: '舒适' },
+]
+
+const APPROVAL_MODES: { id: ApprovalMode; label: string; hint: string }[] = [
+  { id: 'ask', label: '每步确认', hint: '计划和发布前都停下来等你批准' },
+  { id: 'auto', label: '自动推进', hint: '计划自动放行，发布由勾选决定' },
+  { id: 'never', label: '只在本地提交', hint: '不推送、不开 PR，改动留在 worktree' },
+]
+
+const SPEEDS = [0.5, 1, 2, 4]
+
+function notificationState(): NotificationPermission | 'unsupported' {
+  if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported'
+  return window.Notification.permission
+}
+
+export function SettingsPage({ section }: { section: SettingsSection }) {
+  const settings = useSettings()
+  const { repos, allowlist, connected, speed } = useGateway()
+  const [runtime, setRuntime] = useState<GatewayRuntimeSettings>()
+  const [runtimeError, setRuntimeError] = useState('')
+  const [loadingRuntime, setLoadingRuntime] = useState(false)
+  const [notifPerm, setNotifPerm] = useState<NotificationPermission | 'unsupported'>(() => notificationState())
+  const [resetNote, setResetNote] = useState('')
+
+  const refreshRuntime = useCallback(async () => {
+    if (!gateway.getSettings) return
+    setLoadingRuntime(true)
+    setRuntimeError('')
+    try {
+      setRuntime(await gateway.getSettings())
+    } catch (error) {
+      setRuntimeError(error instanceof Error ? error.message : '无法读取网关设置。')
+    } finally {
+      setLoadingRuntime(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (section !== 'gateway' || !gateway.getSettings) return
+    let cancelled = false
+    void gateway
+      .getSettings()
+      .then((data) => {
+        if (!cancelled) {
+          setRuntime(data)
+          setRuntimeError('')
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) setRuntimeError(error instanceof Error ? error.message : '无法读取网关设置。')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [section, repos.length])
+
+  const toggleNotifications = async (enabled: boolean) => {
+    if (!enabled) {
+      updateSettings({ desktopNotifications: false })
+      return
+    }
+    const perm = notificationState()
+    setNotifPerm(perm)
+    if (perm === 'unsupported') return
+    if (perm === 'granted') {
+      updateSettings({ desktopNotifications: true })
+      return
+    }
+    if (perm === 'default') {
+      try {
+        const result = await window.Notification.requestPermission()
+        setNotifPerm(result)
+        updateSettings({ desktopNotifications: result === 'granted' })
+      } catch {
+        updateSettings({ desktopNotifications: false })
+      }
+    }
+  }
+
+  const handleReset = () => {
+    resetSettings()
+    setWorkspace(undefined)
+    setResetNote('已恢复所有本地偏好设置和默认工作空间。')
+  }
+
+  const currentNav = NAV.find((n) => n.id === section) ?? NAV[0]
+
+  return (
+    <section className="t st-shell" aria-label="设置">
+      <div className="st-wrap">
+        <aside className="st-nav" aria-label="设置分类">
+          <button type="button" className="st-back" onClick={() => exitView('settings')}>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M9.8 3.5 5.3 8l4.5 4.5" />
+            </svg>
+            返回工作台
+          </button>
+          <h1>设置</h1>
+          <div className="st-tabs">
+            {NAV.map((item) => (
+              <a
+                key={item.id}
+                className="st-tab"
+                href={href({ view: 'settings', section: item.id })}
+                aria-current={section === item.id ? 'page' : undefined}
+              >
+                {item.label}
+              </a>
+            ))}
+          </div>
+        </aside>
+
+        <div className="st-body" key={section}>
+          <header className="st-head">
+            <h2>{currentNav.label}</h2>
+            <p>{currentNav.desc}</p>
+          </header>
+
+          {section === 'appearance' && (
+            <div className="st-group">
+              <div className="st-row">
+                <div className="st-info">
+                  <strong>主题外观</strong>
+                  <small>切换全局配色；「跟随系统」会随操作系统浅色/深色模式实时变化。</small>
+                </div>
+                <div className="st-seg" role="group" aria-label="主题外观">
+                  {THEMES.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={settings.theme === item.id}
+                      onClick={() => updateSettings({ theme: item.id })}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="st-row">
+                <div className="st-info">
+                  <strong>界面密度</strong>
+                  <small>调整正文与辅助信息字号及行高，立即作用于对话、审阅和侧栏。</small>
+                </div>
+                <div className="st-seg" role="group" aria-label="界面密度">
+                  {DENSITIES.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      aria-pressed={settings.density === item.id}
+                      onClick={() => updateSettings({ density: item.id })}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="st-row st-check-row">
+                <div className="st-info">
+                  <strong>默认展开阶段步骤明细</strong>
+                  <small>开启后，对话线程中已完成的阶段也会自动展开每一步工具调用记录。</small>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.expandStepsByDefault}
+                  onChange={(e) => updateSettings({ expandStepsByDefault: e.target.checked })}
+                />
+              </label>
+            </div>
+          )}
+
+          {section === 'models' && <ModelsSettings />}
+
+          {section === 'tasks' && (
+            <div className="st-group">
+              <div className="st-row">
+                <div className="st-info">
+                  <strong>新任务默认审批方式</strong>
+                  <small>{APPROVAL_MODES.find((m) => m.id === settings.defaultApprovalMode)?.hint}</small>
+                </div>
+                <select
+                  className="st-select"
+                  aria-label="新任务默认审批方式"
+                  value={settings.defaultApprovalMode}
+                  onChange={(e) => updateSettings({ defaultApprovalMode: e.target.value as ApprovalMode })}
+                >
+                  {APPROVAL_MODES.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <label className="st-row st-check-row">
+                <div className="st-info">
+                  <strong>自动推进时默认勾选「通过后开 PR / MR」</strong>
+                  <small>仅在审批方式为「自动推进」且目标仓库可写时生效。</small>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.defaultAutoPublish}
+                  onChange={(e) => updateSettings({ defaultAutoPublish: e.target.checked })}
+                />
+              </label>
+
+              <label className="st-row st-check-row">
+                <div className="st-info">
+                  <strong>启用审批快捷键（Y / N）</strong>
+                  <small>有待审批卡片时按 Y 批准、按 N 拒绝；焦点在输入框内时自动屏蔽。</small>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.approvalShortcuts}
+                  onChange={(e) => updateSettings({ approvalShortcuts: e.target.checked })}
+                />
+              </label>
+
+              <label className="st-row st-check-row">
+                <div className="st-info">
+                  <strong>审批到达时发送浏览器桌面通知</strong>
+                  <small>
+                    {notifPerm === 'unsupported'
+                      ? '当前浏览器不支持桌面通知。'
+                      : notifPerm === 'denied'
+                        ? '浏览器已禁用本站通知权限，请在地址栏设置中重新允许。'
+                        : '当新的计划、工具或发布审批出现时弹出系统通知。'}
+                  </small>
+                </div>
+                <input
+                  type="checkbox"
+                  disabled={notifPerm === 'unsupported' || notifPerm === 'denied'}
+                  checked={settings.desktopNotifications && notifPerm === 'granted'}
+                  onChange={(e) => void toggleNotifications(e.target.checked)}
+                />
+              </label>
+            </div>
+          )}
+
+          {section === 'workspace' && (
+            <div className="st-group">
+              <label className="st-row st-check-row">
+                <div className="st-info">
+                  <strong>启动页面时自动同步最新仓库列表</strong>
+                  <small>已连接 GitHub App 时，每次打开页面自动调用同步接口刷新侧栏工作空间。</small>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.autoSyncOnStart}
+                  onChange={(e) => updateSettings({ autoSyncOnStart: e.target.checked })}
+                />
+              </label>
+
+              <div className="st-row">
+                <div className="st-info">
+                  <strong>默认打开的工作空间</strong>
+                  <small>未记录上次选中的工作空间时，优先切入这里指定的仓库。</small>
+                </div>
+                <select
+                  className="st-select"
+                  aria-label="默认打开的工作空间"
+                  value={settings.defaultWorkspace}
+                  onChange={(e) => {
+                    const value = e.target.value
+                    updateSettings({ defaultWorkspace: value })
+                    setWorkspace(value || undefined)
+                  }}
+                >
+                  <option value="">全部仓库</option>
+                  {repos.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.id}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="st-card">
+                <div className="st-info">
+                  <strong>GitHub App 账户连接</strong>
+                  <small>
+                    {realMode
+                      ? '通过设备授权码连接你的 GitHub App，仅申请 Contents / Pull requests / Issues 读写与 Metadata 只读权限。'
+                      : '当前为离线演示模式，不连接外部 GitHub 账号。'}
+                  </small>
+                </div>
+                {realMode && <GitHubConnection />}
+              </div>
+
+              <div className="st-row">
+                <div className="st-info">
+                  <strong>重置本地偏好设置</strong>
+                  <small>{resetNote || '将主题、密度、审批默认值与本地工作空间记忆恢复为初始状态，不影响网关历史记录。'}</small>
+                </div>
+                <button type="button" className="btn" onClick={handleReset}>
+                  恢复默认
+                </button>
+              </div>
+            </div>
+          )}
+
+          {section === 'gateway' && (
+            <div className="st-group">
+              <div className="st-card">
+                <div className="st-card-head">
+                  <strong>运行环境状态（只读）</strong>
+                  <button type="button" className="btn" disabled={loadingRuntime} onClick={() => void refreshRuntime()}>
+                    {loadingRuntime ? '刷新中…' : '刷新状态'}
+                  </button>
+                </div>
+                {runtimeError && <p className="st-alert" role="alert">{runtimeError}</p>}
+                <dl className="rp-kv">
+                  <dt>连接状态</dt>
+                  <dd>{realMode ? (connected ? '已连接本地 Gateway' : 'Gateway 未连接，正在重连') : '离线演示模式（未连接 Gateway）'}</dd>
+                  <dt>模型提供方</dt>
+                  <dd>
+                    <code>{runtime?.provider ?? (realMode ? '读取中…' : 'mock-script')}</code>
+                    {runtime?.model && <span className="dim">模型：{runtime.model}</span>}
+                    {runtime?.modelName && <span className="dim">（默认配置：{runtime.modelName}）</span>}
+                    {runtime?.baseUrl && <span className="dim">{runtime.baseUrl}</span>}
+                    <a className="ws-detail-link" href={href({ view: 'settings', section: 'models' })}>
+                      管理模型（{runtime?.modelCount ?? 0}）
+                    </a>
+                  </dd>
+                  <dt>执行隔离</dt>
+                  <dd>{runtime?.requireSandbox ? '强制 Docker 隔离（PUFFIN_REQUIRE_SANDBOX=1）' : '按项目配置（默认宿主机执行）'}</dd>
+                  <dt>会话持久化</dt>
+                  <dd>
+                    {runtime?.sessionPersistenceMode === 'sandbox'
+                      ? '磁盘受限权限文件（Docker 沙箱模式，重启自动恢复）'
+                      : runtime?.sessionPersistenceMode === 'host_opt_in' || runtime?.sessionPersistence === 'disk'
+                        ? '磁盘受限权限文件（本机个人模式已开启，请仅操作受信任仓库）'
+                        : '仅保存在内存中（重启需重新登录）'}
+                  </dd>
+                  <dt>托管凭据</dt>
+                  <dd>
+                    GitHub App：{runtime?.githubConfigured ? '已配置 Client ID' : '未配置'} · GitLab Token：{runtime?.gitlabConfigured ? '已配置' : '未配置'}
+                  </dd>
+                  <dt>仓库分布</dt>
+                  <dd>
+                    共 {runtime?.repoSummary.total ?? repos.length} 个（GitHub {runtime?.repoSummary.github ?? 0}，GitLab {runtime?.repoSummary.gitlab ?? 0}，本地 {runtime?.repoSummary.local ?? 0}，账户同步 {runtime?.repoSummary.synced ?? 0}）
+                  </dd>
+                  <dt>白名单规则</dt>
+                  <dd>
+                    {(runtime?.allowlist ?? allowlist).length > 0 ? (
+                      (runtime?.allowlist ?? allowlist).map((rule) => <code key={rule}>{rule}</code>)
+                    ) : (
+                      <span className="dim">未配置或等待账户同步</span>
+                    )}
+                  </dd>
+                </dl>
+                <p className="st-footnote">安全边界：API 密钥、白名单规则和 Docker 隔离策略由网关环境变量与项目配置控制，浏览器端只读展示且不传输凭据。</p>
+              </div>
+
+              {!realMode && (
+                <div className="st-row">
+                  <div className="st-info">
+                    <strong>演示剧本回放速度</strong>
+                    <small>仅影响离线演示模式下的模拟步骤推进节奏。</small>
+                  </div>
+                  <div className="st-seg" role="group" aria-label="演示剧本回放速度">
+                    {SPEEDS.map((value) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={speed === value}
+                        onClick={() => gateway.setSpeed(value)}
+                      >
+                        {value}x
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
