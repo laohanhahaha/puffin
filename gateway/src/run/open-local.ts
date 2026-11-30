@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common'
 import { spawn } from 'node:child_process'
 import { existsSync, realpathSync, statSync } from 'node:fs'
-import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { Projects } from '../project/projects.js'
 import { Runner } from './runner.js'
 import { Runs } from './runs.js'
@@ -15,29 +15,30 @@ export interface LaunchSpec {
 }
 
 export function isWithinDirectory(candidate: string, parent: string, platform = process.platform): boolean {
-  const norm = (p: string) => (platform === 'win32' ? resolve(p).toLowerCase() : resolve(p))
-  const rel = relative(norm(parent), norm(candidate))
-  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+  const pathApi = platform === 'win32' ? win32 : posix
+  const norm = (p: string) => (platform === 'win32' ? pathApi.resolve(p).toLowerCase() : pathApi.resolve(p))
+  const rel = pathApi.relative(norm(parent), norm(candidate))
+  return rel === '' || (!rel.startsWith('..') && !pathApi.isAbsolute(rel))
 }
 
 function findWindowsVsCode(env: NodeJS.ProcessEnv, hasFile: (p: string) => boolean): string | undefined {
   const direct = [
-    env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe') : '',
-    env.ProgramFiles ? join(env.ProgramFiles, 'Microsoft VS Code', 'Code.exe') : '',
-    env['ProgramFiles(x86)'] ? join(env['ProgramFiles(x86)'], 'Microsoft VS Code', 'Code.exe') : '',
-    env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code Insiders', 'Code - Insiders.exe') : '',
+    env.LOCALAPPDATA ? win32.join(env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code', 'Code.exe') : '',
+    env.ProgramFiles ? win32.join(env.ProgramFiles, 'Microsoft VS Code', 'Code.exe') : '',
+    env['ProgramFiles(x86)'] ? win32.join(env['ProgramFiles(x86)'], 'Microsoft VS Code', 'Code.exe') : '',
+    env.LOCALAPPDATA ? win32.join(env.LOCALAPPDATA, 'Programs', 'Microsoft VS Code Insiders', 'Code - Insiders.exe') : '',
   ].filter(Boolean)
   for (const exe of direct) {
     if (hasFile(exe)) return exe
   }
-  const pathEntries = (env.PATH ?? env.Path ?? '').split(delimiter).filter(Boolean)
+  const pathEntries = (env.PATH ?? env.Path ?? '').split(win32.delimiter).filter(Boolean)
   for (const entry of pathEntries) {
-    const cmd = join(entry, 'code.cmd')
+    const cmd = win32.join(entry, 'code.cmd')
     if (hasFile(cmd)) {
-      const siblingExe = resolve(dirname(cmd), '..', 'Code.exe')
+      const siblingExe = win32.resolve(win32.dirname(cmd), '..', 'Code.exe')
       if (hasFile(siblingExe)) return siblingExe
     }
-    const exe = join(entry, 'Code.exe')
+    const exe = win32.join(entry, 'Code.exe')
     if (hasFile(exe)) return exe
   }
   return undefined
@@ -56,10 +57,10 @@ export function planLocalLaunch(
       if (!exe) throw new ConflictException('本机未检测到 VS Code（Code.exe），请先安装或手动打开 worktree 路径。')
       return { command: exe, args: [dir] }
     }
-    const wt = env.LOCALAPPDATA ? join(env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'wt.exe') : ''
+    const wt = env.LOCALAPPDATA ? win32.join(env.LOCALAPPDATA, 'Microsoft', 'WindowsApps', 'wt.exe') : ''
     if (wt && hasFile(wt)) return { command: wt, args: ['-d', dir] }
     const root = env.SystemRoot || 'C:\\Windows'
-    const pwsh = join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+    const pwsh = win32.join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
     return {
       command: pwsh,
       args: ['-NoExit', '-Command', 'Set-Location -LiteralPath $env:PUFFIN_OPEN_DIR'],

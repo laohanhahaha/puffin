@@ -526,7 +526,12 @@ def _cli_main(argv=None) -> int:
         allow_repo_plugins=args.allow_repo_plugins,
         only_plugins=only,
     )
-    print(json.dumps(reg.report(), ensure_ascii=False))
+    payload = json.dumps(reg.report(), ensure_ascii=False)
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")
+        print(payload)
+    except (AttributeError, OSError, UnicodeEncodeError):
+        print(json.dumps(reg.report(), ensure_ascii=True))
     return 0
 
 

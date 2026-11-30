@@ -1,3 +1,4 @@
+import locale
 import ntpath
 import os
 import shlex
@@ -243,14 +244,43 @@ def test_read_file_strips_utf8_bom(tmp_path):
     assert "first line" in result
 
 
+def _windows_local_non_ascii_sample():
+    preferred = locale.getpreferredencoding(False) or ""
+    for text in ("中文内容", "café"):
+        try:
+            raw = (text + "\n").encode("oem")
+        except UnicodeEncodeError:
+            continue
+        try:
+            raw.decode("utf-8")
+            continue
+        except UnicodeDecodeError:
+            pass
+        if raw.decode("oem", errors="strict") != text + "\n":
+            continue
+        expected_label = "oem"
+        if preferred and preferred.lower() != "oem":
+            try:
+                if raw.decode(preferred, errors="strict") == text + "\n":
+                    expected_label = preferred
+            except Exception:
+                pass
+        return text, raw, expected_label
+    return None
+
+
 @pytest.mark.skipif(os.name != "nt", reason="Windows local encoding integration")
 def test_read_file_decodes_gbk_and_marks_encoding_on_windows(tmp_path):
-    (tmp_path / "gbk.txt").write_bytes("中文内容\n".encode("cp936"))
+    sample = _windows_local_non_ascii_sample()
+    if sample is None:
+        pytest.skip("Windows host uses UTF-8 OEM codepage")
+    text, raw, expected_label = sample
+    (tmp_path / "local.txt").write_bytes(raw)
 
-    result = tools_module.tool_read_file(_shell_context(tmp_path), {"path": "gbk.txt"})
+    result = tools_module.tool_read_file(_shell_context(tmp_path), {"path": "local.txt"})
 
-    assert result.startswith("# gbk.txt (decoded as cp936)\n")
-    assert "中文内容" in result
+    assert result.startswith(f"# local.txt (decoded as {expected_label})\n")
+    assert text in result
 
 
 def test_patch_file_rejects_non_utf8_without_changing_bytes(tmp_path):
@@ -289,14 +319,18 @@ def test_run_shell_decodes_utf8_child_output(tmp_path):
 
 @pytest.mark.skipif(os.name != "nt", reason="cmd.exe integration")
 def test_run_shell_decodes_gbk_child_output_on_windows(tmp_path):
-    script = "import sys; sys.stdout.buffer.write('你好'.encode('cp936'))"
+    sample = _windows_local_non_ascii_sample()
+    if sample is None:
+        pytest.skip("Windows host uses UTF-8 OEM codepage")
+    text, _, _ = sample
+    script = f"import sys; sys.stdout.buffer.write({ascii(text)}.encode('oem'))"
     result = tools_module.tool_run_shell(
         _shell_context(tmp_path),
         {"command": _shell_command([sys.executable, "-c", script]), "timeout": 10},
     )
 
     assert "exit_code: 0" in result
-    assert "你好" in result
+    assert text in result
 
 
 def test_run_shell_multiline_output_has_no_template_indentation(tmp_path):

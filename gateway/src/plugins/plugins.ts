@@ -197,7 +197,7 @@ export class PluginsService {
     const res = spawnFileSyncCompat(
       this.runner.executable,
       ['-c', 'import json; from puffin.plugin_templates import STARTER_TEMPLATES; print(json.dumps(STARTER_TEMPLATES, ensure_ascii=False))'],
-      { cwd: REPO_ROOT, env: { ...process.env, PUFFIN_HOME: this.runner.home }, timeout: 8000 },
+      { cwd: REPO_ROOT, env: { ...process.env, PUFFIN_HOME: this.runner.home, PYTHONIOENCODING: 'utf-8' }, timeout: 8000 },
     )
     if (res.status === 0 && res.stdout.trim()) {
       try {
