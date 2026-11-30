@@ -111,3 +111,11 @@ def test_refuses_cross_origin_and_redacts_errors(monkeypatch, response):
         finally:
             server.shutdown()
             worker.join()
+
+
+def test_comment_redaction_preserves_follow_up_marker_when_password_is_root(monkeypatch):
+    monkeypatch.setenv('PGPASSWORD', 'root')
+    body = 'secret root value\n\n<!-- puffin:follow-up root=run_1 run=run_2 -->\n'
+    redacted = github._redact_comment_body(body)
+    assert 'secret <redacted> value' in redacted
+    assert '<!-- puffin:follow-up root=run_1 run=run_2 -->' in redacted

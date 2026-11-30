@@ -56,12 +56,7 @@ def test_cli_review_cycle(tmp_path, monkeypatch, capsys):
         trace = [json.loads(line)['event'] for line in (folder/'trace.jsonl').read_bytes().splitlines()]
         assert all(event in trace for event in ('follow_up_feedback', 'branch_updated', 'pr_commented'))
         empty, _ = run(*args)
-        rounds_data = json.loads((Path(os.environ['PUFFIN_HOME']) / 'follow-ups' / f'{root_id}.json').read_bytes())
-        assert empty['stop_reason'] == 'no_new_feedback' and empty['follow_up']['round'] == 2, (
-            f"empty={empty.get('stop_reason')!r} follow_up={empty.get('follow_up')!r} "
-            f"rounds={rounds_data!r} comment_tail={comment['body'][-160:]!r} "
-            f"inline={pull.inline!r} reviews={pull.reviews!r}"
-        )
+        assert empty['stop_reason'] == 'no_new_feedback' and empty['follow_up']['round'] == 2
         assert len(pull.comments) == 1 and git_text(bare, 'rev-parse', 'puffin/'+root_id) == pull.sha
 
         prior_head = pull.sha

@@ -29,8 +29,8 @@ def deliver_review(agent, state, info):
     lines = ['## 评审回合', '', f'提交 `{head}`', '', '### 收到的意见', '', feedback.text,
              '', *pr_sections(data), '', '### 未完成的子任务', '']
     lines.extend([f"- {s['title']}（{s['status']}）" for s in unresolved] or ['本轮计划中的子任务均已完成。'])
-    lines.extend(['', f'<!-- puffin:follow-up root={root.run_id} run={info.run_id} -->', ''])
-    body = agent.redact_text('\n'.join(lines))
+    marker = f'<!-- puffin:follow-up root={root.run_id} run={info.run_id} -->'
+    body = agent.redact_text('\n'.join(lines)) + '\n\n' + marker + '\n'
     path = agent.run_store.run_dir(state) / 'comment_body.md'
     path.write_bytes(body.encode('utf8'))
     stage = 'push'

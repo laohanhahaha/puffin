@@ -114,8 +114,22 @@ def list_issue_comments(repo, number):
     return _list(_path(repo, 'issues', number) + '/comments')
 
 
+_FOLLOW_UP_MARKER = re.compile(r'<!--\s*puffin:follow-up\s+root=[A-Za-z0-9_-]+\s+run=[A-Za-z0-9_-]+\s*-->')
+
+
+def _redact_comment_body(body):
+    text = str(body)
+    parts = _FOLLOW_UP_MARKER.split(text)
+    markers = _FOLLOW_UP_MARKER.findall(text)
+    pieces = [redact_text(parts[0])]
+    for marker, tail in zip(markers, parts[1:], strict=True):
+        pieces.append(marker)
+        pieces.append(redact_text(tail))
+    return ''.join(pieces)
+
+
 def create_issue_comment(repo, number, body):
-    data, _ = _request(_path(repo, 'issues', number) + '/comments', payload={'body': redact_text(body)})
+    data, _ = _request(_path(repo, 'issues', number) + '/comments', payload={'body': _redact_comment_body(body)})
     if not isinstance(data, dict) or not isinstance(data.get('html_url'), str) or not data['html_url']:
         raise PublishError('GitHub 返回的评论数据无效')
     return data['html_url']

@@ -92,13 +92,22 @@ def test_fix_tool_cannot_write_config(phase_cli, tmp_path):
 
 
 def test_verify_reads_same_size_edit_with_unchanged_timestamp(tmp_path):
+    import shlex
+    import subprocess
+
+    from puffin.security import shell_env
+
     source = tmp_path / 'value.py'
     source.write_bytes(b'answer = 1\n')
     timestamp = source.stat().st_mtime_ns
     py_compile.compile(str(source), doraise=True, invalidation_mode=py_compile.PycInvalidationMode.TIMESTAMP)
     source.write_bytes(b'answer = 2\n')
     os.utime(source, ns=(timestamp, timestamp))
-    context = SimpleNamespace(shell_executor=HostExecutor(tmp_path), shell_env=lambda: {'PATH': os.environ['PATH']})
+    reader = tmp_path / 'read_answer.py'
+    reader.write_bytes(b'from value import answer\nprint(answer)\n')
+    argv = [sys.executable, reader.name]
+    command = subprocess.list2cmdline(argv) if os.name == 'nt' else shlex.join(argv)
+    context = SimpleNamespace(shell_executor=HostExecutor(tmp_path), shell_env=lambda: shell_env(root=tmp_path))
     agent = SimpleNamespace(tool_context=lambda: context, redact_text=str)
-    row = v.run_command(agent, f'"{sys.executable}" -c "from value import answer; print(answer)"', 30)
-    assert row['exitCode'] == 0 and row['outputTail'].strip() == '2'
+    row = v.run_command(agent, command, 30)
+    assert row['exitCode'] == 0 and row['outputTail'].strip() == '2', row
