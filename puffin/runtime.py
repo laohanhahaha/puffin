@@ -75,6 +75,9 @@ class Puffin:
         shell_executor=None,
         sandbox="none",
         preload_skills=(),
+        plugins_enabled=True,
+        allow_repo_plugins=False,
+        only_plugins=(),
     ):
         self.delivery = None
         self.change_summary = None
@@ -85,6 +88,7 @@ class Puffin:
         self.model_client = model_client
         self.workspace = workspace
         self.root = Path(workspace.repo_root)
+        from .plugins import PluginRegistry
         from .skills import SkillCatalog
         from .vcs.credentials import puffin_home
         try:
@@ -94,6 +98,13 @@ class Puffin:
         self.skills = SkillCatalog(self.root.resolve(), skill_home)
         self.preload_skills = [self.skills.require(name) for name in dict.fromkeys(preload_skills)]
         self.loaded_skills = []
+        self.plugins = PluginRegistry(
+            self.root.resolve(),
+            skill_home,
+            enabled=bool(plugins_enabled),
+            allow_repo_plugins=bool(allow_repo_plugins),
+            only_plugins=tuple(only_plugins or ()),
+        )
         self.session_store = session_store
         self.approval_handler = self._terminal_approval if approval_handler is None else approval_handler
         self.approval_policy = approval_policy
@@ -205,6 +216,9 @@ class Puffin:
         if self.skills.entries:
             tools['load_skill'] = dict(schema={'name':'string'}, risky=False,
                                        description='Read a named skill as reference text.', run=self.load_skill)
+        for name, spec in self.plugins.build_tool_specs().items():
+            if name not in tools:
+                tools[name] = spec
         return tools
 
     def load_skill(self, args):
@@ -247,9 +261,11 @@ class Puffin:
         return tool_signature(self.tools)
 
     def build_prefix(self):
+        plugin_prompt = self.plugins.prompt_addition({"workspace_root": str(self.root), "sandbox": self.sandbox})
         return build_prompt_prefix(workspace=self.workspace, tools=self.tools, profile=getattr(self, 'repo_profile', None),
                                    docker=self.sandbox == 'docker',
-                                   skill_listing=self.skills.listing() if 'load_skill' in self.tools else '')
+                                   skill_listing=self.skills.listing() if 'load_skill' in self.tools else '',
+                                   plugin_prompt=plugin_prompt)
 
     def _apply_prefix_state(self, prefix_state):
         self.prefix_state = prefix_state
@@ -545,6 +561,11 @@ class Puffin:
         return promoted, rejections, superseded
 
     def ask(self, user_message, run_id=None):
+        expanded, direct_reply, _plugin = self.plugins.expand_command(user_message)
+        if direct_reply is not None:
+            return direct_reply
+        if expanded:
+            user_message = expanded
         if self.sandbox == 'docker' and self.depth == 0:
             from .sandbox_run import isolated_run
             return isolated_run(self, user_message, run_id, self._ask)
@@ -608,6 +629,7 @@ class Puffin:
             **({"delivery": self.delivery} if self.delivery is not None else {}),
             **(task_state.phase_data or {}),
             **({"skills": self.skill_report()} if self.skills.entries or self.skills.notices else {}),
+            **({"plugins": self.plugins.report()} if self.plugins.records or self.plugins.notices else {}),
             **({"sandbox": "docker", "sandbox_detail": self.sandbox_detail} if self.sandbox == "docker" else {}),
             "change_summary": self.change_summary,
             "run_id": task_state.run_id,
@@ -635,13 +657,19 @@ class Puffin:
         if name == 'load_skill':
             self.skills.require(args.get('name'))
             return
+        if self.plugins.validate_tool(name, args):
+            return
         toolkit.validate_tool(self.tool_context(), name, args)
 
     def tool_context(self):
         return ToolContext(
             root=self.root,
             path_resolver=self.path,
-            protected_write_paths=lambda: (self.root / ".puffin/project.json", self.root / ".puffin/skills")
+            protected_write_paths=lambda: (
+                self.root / ".puffin/project.json",
+                self.root / ".puffin/skills",
+                self.root / ".puffin/plugins",
+            )
             if getattr(self, "phase_limits", None) else (),
             shell_env_provider=self.shell_env,
             shell_executor=self.shell_executor,

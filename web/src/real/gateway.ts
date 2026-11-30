@@ -18,6 +18,9 @@ import type {
   ModelInput,
   ModelsClient,
   ModelsResponse,
+  PluginsClient,
+  PluginsSnapshot,
+  PluginTestResult,
   RadarClient,
   ReleaseNotesResponse,
   RepoKnowledgeResponse,
@@ -212,6 +215,23 @@ export class RealGateway implements GatewayClient {
     update: (id: string, input: ModelInput) => this.request<ModelsResponse>('PUT', `/api/models/${encodeURIComponent(id)}`, input),
     remove: (id: string) => this.request<ModelsResponse>('DELETE', `/api/models/${encodeURIComponent(id)}`),
     setDefault: (id?: string) => this.request<ModelsResponse>('POST', '/api/models/default', { id: id ?? null }),
+  }
+
+  readonly plugins: PluginsClient = {
+    list: async (repoId?: string) => {
+      const qs = repoId ? `?repo=${encodeURIComponent(repoId)}` : ''
+      const response = await fetch(`/api/plugins${qs}`, { cache: 'no-store' })
+      if (!response.ok) throw new Error('无法读取插件列表。')
+      return (await response.json()) as PluginsSnapshot
+    },
+    installTemplate: (input) => this.post<PluginsSnapshot>('/api/plugins/install-template', input),
+    save: (name, input) => this.request<PluginsSnapshot>('PUT', `/api/plugins/${encodeURIComponent(name)}`, input),
+    toggle: (name, input) => this.post<PluginsSnapshot>(`/api/plugins/${encodeURIComponent(name)}/toggle`, input),
+    test: (name, input) => this.post<PluginTestResult>(`/api/plugins/${encodeURIComponent(name)}/test`, input ?? {}),
+    remove: (name, repo) => {
+      const qs = repo ? `?repo=${encodeURIComponent(repo)}` : ''
+      return this.request<PluginsSnapshot>('DELETE', `/api/plugins/${encodeURIComponent(name)}${qs}`)
+    },
   }
 
   create = async (input: CreateRunInput): Promise<CreateRunResult> => {

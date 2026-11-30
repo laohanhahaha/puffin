@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { resetSettings, updateSettings, useSettings, type DensityMode, type ThemeMode } from '../settings'
 import { exitView, gateway, href, realMode, setWorkspace, useGateway, type SettingsSection } from '../store'
 import type { ApprovalMode, GatewayRuntimeSettings } from '../types'
@@ -61,7 +61,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
   }, [])
 
   useEffect(() => {
-    if (section !== 'gateway' || !gateway.getSettings) return
+    if (!gateway.getSettings) return
     let cancelled = false
     void gateway
       .getSettings()
@@ -77,7 +77,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
     return () => {
       cancelled = true
     }
-  }, [section, repos.length])
+  }, [repos.length])
 
   const toggleNotifications = async (enabled: boolean) => {
     if (!enabled) {
@@ -108,10 +108,61 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
     setResetNote('已恢复所有本地偏好设置和默认工作空间。')
   }
 
-  const currentNav = NAV.find((n) => n.id === section) ?? NAV[0]
+  const shellRef = useRef<HTMLElement>(null)
+  const sectionRefs = useRef<Partial<Record<SettingsSection, HTMLElement | null>>>({})
+  const firstScroll = useRef(true)
+  const [spy, setSpy] = useState<SettingsSection>(section)
+
+  const scrollToSection = useCallback((id: SettingsSection, smooth = true) => {
+    const shell = shellRef.current
+    const el = sectionRefs.current[id]
+    if (!shell || !el) return
+    const top = shell.scrollTop + el.getBoundingClientRect().top - shell.getBoundingClientRect().top - 14
+    shell.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' })
+  }, [])
+
+  useEffect(() => {
+    scrollToSection(section, !firstScroll.current)
+    firstScroll.current = false
+  }, [section, scrollToSection])
+
+  const onScroll = () => {
+    const shell = shellRef.current
+    if (!shell) return
+    const threshold = shell.getBoundingClientRect().top + 96
+    let current: SettingsSection = NAV[0].id
+    for (const item of NAV) {
+      const el = sectionRefs.current[item.id]
+      if (el && el.getBoundingClientRect().top <= threshold) current = item.id
+    }
+    if (shell.scrollTop + shell.clientHeight >= shell.scrollHeight - 4) current = NAV[NAV.length - 1].id
+    setSpy((prev) => (prev === current ? prev : current))
+  }
+
+  const sectionProps = (id: SettingsSection) => ({
+    id: `st-sec-${id}`,
+    className: 'st-section',
+    'aria-labelledby': `st-sec-${id}-title`,
+    ref: (el: HTMLElement | null) => {
+      sectionRefs.current[id] = el
+    },
+  })
+
+  const sectionHead = (id: SettingsSection, extra?: ReactNode) => {
+    const item = NAV.find((n) => n.id === id) ?? NAV[0]
+    return (
+      <header className="st-head">
+        <div>
+          <h2 id={`st-sec-${id}-title`}>{item.label}</h2>
+          <p>{item.desc}</p>
+        </div>
+        {extra}
+      </header>
+    )
+  }
 
   return (
-    <section className="t st-shell" aria-label="设置">
+    <section className="t st-shell" aria-label="设置" ref={shellRef} onScroll={onScroll}>
       <div className="st-wrap">
         <aside className="st-nav" aria-label="设置分类">
           <button type="button" className="st-back" onClick={() => exitView('settings')}>
@@ -127,21 +178,45 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
                 key={item.id}
                 className="st-tab"
                 href={href({ view: 'settings', section: item.id })}
-                aria-current={section === item.id ? 'page' : undefined}
+                aria-current={spy === item.id ? 'page' : undefined}
+                onClick={() => scrollToSection(item.id)}
               >
-                {item.label}
+                <span>{item.label}</span>
+                <small>{item.desc}</small>
               </a>
             ))}
           </div>
+          <div className="st-nav-foot">
+            <dl className="st-nav-status">
+              <dt>网关</dt>
+              <dd>
+                <span className="st-nav-dot" data-on={realMode ? connected : true} aria-hidden />
+                {realMode ? (connected ? '已连接' : '重连中') : '演示模式'}
+              </dd>
+              <dt>默认模型</dt>
+              <dd title={runtime?.model}>{runtime?.modelName ?? runtime?.model ?? (realMode ? '读取中…' : 'mock-script')}</dd>
+              <dt>纳管仓库</dt>
+              <dd>{runtime?.repoSummary.total ?? repos.length} 个</dd>
+            </dl>
+            <div className="st-nav-meta">
+              <strong>Puffin</strong>
+              <code>v0.1.0</code>
+            </div>
+            <p>
+              数据目录 <code>~/.puffin</code>
+            </p>
+            <p>
+              <kbd>Ctrl+K</kbd> 命令面板
+            </p>
+            <p>
+              <kbd>Alt+←</kbd> 返回上一级
+            </p>
+          </div>
         </aside>
 
-        <div className="st-body" key={section}>
-          <header className="st-head">
-            <h2>{currentNav.label}</h2>
-            <p>{currentNav.desc}</p>
-          </header>
-
-          {section === 'appearance' && (
+        <div className="st-body">
+          <section {...sectionProps('appearance')}>
+            {sectionHead('appearance')}
             <div className="st-group">
               <div className="st-row">
                 <div className="st-info">
@@ -193,11 +268,15 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
                 />
               </label>
             </div>
-          )}
+          </section>
 
-          {section === 'models' && <ModelsSettings />}
+          <section {...sectionProps('models')}>
+            {sectionHead('models')}
+            <ModelsSettings />
+          </section>
 
-          {section === 'tasks' && (
+          <section {...sectionProps('tasks')}>
+            {sectionHead('tasks')}
             <div className="st-group">
               <div className="st-row">
                 <div className="st-info">
@@ -261,9 +340,10 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
                 />
               </label>
             </div>
-          )}
+          </section>
 
-          {section === 'workspace' && (
+          <section {...sectionProps('workspace')}>
+            {sectionHead('workspace')}
             <div className="st-group">
               <label className="st-row st-check-row">
                 <div className="st-info">
@@ -323,9 +403,10 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
                 </button>
               </div>
             </div>
-          )}
+          </section>
 
-          {section === 'gateway' && (
+          <section {...sectionProps('gateway')}>
+            {sectionHead('gateway')}
             <div className="st-group">
               <div className="st-card">
                 <div className="st-card-head">
@@ -399,7 +480,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
                 </div>
               )}
             </div>
-          )}
+          </section>
         </div>
       </div>
     </section>

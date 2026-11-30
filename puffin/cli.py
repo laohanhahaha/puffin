@@ -301,6 +301,9 @@ def build_agent(args, *, worktree=None, approval_handler=None):
             max_steps=args.max_steps,
             max_new_tokens=args.max_new_tokens,
             secret_env_names=configured_secret_names, preload_skills=getattr(args, "skill", ()) or (),
+            plugins_enabled=not getattr(args, "no_plugins", False),
+            allow_repo_plugins=bool(getattr(args, "allow_repo_plugins", False)),
+            only_plugins=tuple(getattr(args, "plugin", ()) or ()),
         )
     return Puffin(
         sandbox=getattr(args, "sandbox", "none"),
@@ -313,6 +316,9 @@ def build_agent(args, *, worktree=None, approval_handler=None):
         max_steps=args.max_steps,
         max_new_tokens=args.max_new_tokens,
         secret_env_names=configured_secret_names, preload_skills=getattr(args, "skill", ()) or (),
+        plugins_enabled=not getattr(args, "no_plugins", False),
+        allow_repo_plugins=bool(getattr(args, "allow_repo_plugins", False)),
+        only_plugins=tuple(getattr(args, "plugin", ()) or ()),
     )
 
 
@@ -349,6 +355,10 @@ def build_arg_parser():
         help="Model name override. Defaults to qwen3.5:4b for Ollama, PUFFIN_OPENAI_MODEL for openai, PUFFIN_ANTHROPIC_MODEL for anthropic, and PUFFIN_DEEPSEEK_MODEL for deepseek when set.",
     )
     parser.add_argument("--skill", action="append", default=[], help="Preload a named project or user skill.")
+    parser.add_argument("--plugin", action="append", default=[], help="Load only the specified plugin name(s).")
+    parser.add_argument("--no-plugins", action="store_true", help="Disable loading plugins for this run.")
+    parser.add_argument("--allow-repo-plugins", action="store_true", help="Trust and execute repository plugins in .puffin/plugins.")
+    parser.add_argument("--list-plugins", action="store_true", help="List discovered plugins and exit.")
     parser.add_argument("--script-delay-ms", type=int, default=0, help="Delay per scripted model response in milliseconds.")
     parser.add_argument("--script", help="JSON file containing scripted model outputs.")
     parser.add_argument("--host", default=DEFAULT_OLLAMA_HOST, help="Ollama server URL.")
@@ -411,6 +421,23 @@ def main(argv=None):
             print(str(exc), file=sys.stderr)
             return 1
         print(f"归档：{archive}；保留分支：{branch}")
+        return 0
+    if args.list_plugins:
+        from .plugins import PluginRegistry
+        from .vcs.credentials import puffin_home
+
+        try:
+            home = puffin_home()
+        except RuntimeError:
+            home = None
+        reg = PluginRegistry(
+            Path(args.cwd or "."),
+            home,
+            enabled=not args.no_plugins,
+            allow_repo_plugins=args.allow_repo_plugins,
+            only_plugins=tuple(args.plugin or ()),
+        )
+        print(json.dumps(reg.report(), ensure_ascii=False, indent=2))
         return 0
     prompt = " ".join(args.prompt).strip()
     if args.team and not (args.phases or args.resume):
@@ -565,6 +592,15 @@ def main(argv=None):
             continue
         if user_input == "/session":
             print(agent.session_path)
+            continue
+        if user_input == "/plugins":
+            rep = agent.plugins.report()
+            if not rep["discovered"]:
+                print("当前未发现已安装插件（用户插件目录：~/.puffin/plugins）。")
+            else:
+                for p in rep["discovered"]:
+                    status = "已加载" if p["loaded"] else ("未信任" if not p["trusted"] else ("已禁用" if not p["enabled"] else f"加载失败: {p['error']}"))
+                    print(f"- {p['name']} v{p['version']} [{p['source']}] ({status}) — {p['description']}")
             continue
         if user_input == "/reset":
             agent.reset()

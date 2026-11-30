@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import { CommandPalette } from './components/CommandPalette'
 import { FleetPage } from './components/FleetPage'
+import { HomeWorkspace } from './components/HomeWorkspace'
 import { WorkflowPage } from './components/WorkflowPage'
 import { Observability } from './components/Observability'
 import { NewTask } from './components/NewTask'
+import { PluginsPage } from './components/PluginsPage'
 import { RepoRadar } from './components/RepoRadar'
 import { RepoView } from './components/RepoView'
 import { ReviewPanel } from './components/ReviewPanel'
@@ -12,7 +14,7 @@ import { SettingsPage } from './components/SettingsPage'
 import { ThreadView } from './components/Thread'
 import { TopNavBar } from './components/TopNavBar'
 import { useSettings } from './settings'
-import { goBack, goForward, href, useGateway, useRoute, useWorkspace } from './store'
+import { goBack, goForward, useGateway, useRoute, useWorkspace } from './store'
 
 const SIDE_WIDTH_KEY = 'puffin.sideWidth'
 const SIDE_DEFAULT = 256
@@ -211,38 +213,43 @@ export default function App() {
     }
   }, [runs, settings.desktopNotifications])
 
-  const defaultRun = runs.find((r) => !r.parentId && (!activeRepo || r.repoId === activeRepo))
-  const run = route.view === 'run' ? (route.id ? runs.find((r) => r.id === route.id) : defaultRun) : undefined
+  const run = route.view === 'run' && route.id ? runs.find((r) => r.id === route.id) : undefined
   // 审阅面板只在用户点开时出现（路由里带了标签页），默认只看对话。
   const review = Boolean(run && route.view === 'run' && route.tab !== 'steps')
 
   let body
-  if (route.view === 'fleet') body = <FleetPage tab={route.tab} />
-  else if (route.view === 'radar') body = <RepoRadar repoId={route.repo ?? activeRepo} />
-  else if (route.view === 'workflows') body=<WorkflowPage id={route.id}/>
-  else if (route.view === 'metrics') body = <Observability />
-  else if (route.view === 'settings') body = <SettingsPage section={route.section ?? 'appearance'} />
-  else if (route.view === 'new') body = <NewTask key={route.repo ?? activeRepo ?? ''} preset={route.repo ?? activeRepo} />
-  else if (route.view === 'repo') body = <RepoView id={route.id} />
-  else if (run) body = <ThreadView key={run.id} run={run} repo={repos.find((r) => r.id === run.repoId)} reviewing={review} />
-  else
-    body = (
-      <section className="t" aria-label="对话">
-        <div className="t-scroll">
-          <div className="t-col">
-            <p className="t-say">
-              {activeRepo ? (
-                <>
-                  当前工作空间 <code>{activeRepo}</code> 还没有会话。<a href={href({ view: 'new', repo: activeRepo })}>发起新任务</a>
-                </>
-              ) : (
-                '还没有会话。点左上角的「新任务」开始。'
-              )}
-            </p>
-          </div>
-        </div>
-      </section>
-    )
+  let viewKey: string
+  if (route.view === 'fleet') {
+    body = <FleetPage tab={route.tab} />
+    viewKey = `fleet:${route.tab ?? 'matrix'}`
+  } else if (route.view === 'radar') {
+    body = <RepoRadar repoId={route.repo ?? activeRepo} />
+    viewKey = `radar:${route.repo ?? activeRepo ?? ''}`
+  } else if (route.view === 'workflows') {
+    body = <WorkflowPage id={route.id} />
+    viewKey = `workflows:${route.id ?? 'all'}`
+  } else if (route.view === 'metrics') {
+    body = <Observability />
+    viewKey = 'metrics'
+  } else if (route.view === 'plugins') {
+    body = <PluginsPage tab={route.tab} />
+    viewKey = `plugins:${route.tab ?? 'installed'}`
+  } else if (route.view === 'settings') {
+    body = <SettingsPage section={route.section ?? 'appearance'} />
+    viewKey = 'settings'
+  } else if (route.view === 'new') {
+    body = <NewTask key={route.repo ?? activeRepo ?? ''} preset={route.repo ?? activeRepo} />
+    viewKey = `new:${route.repo ?? activeRepo ?? ''}`
+  } else if (route.view === 'repo') {
+    body = <RepoView id={route.id} />
+    viewKey = `repo:${route.id}`
+  } else if (run) {
+    body = <ThreadView key={run.id} run={run} repo={repos.find((r) => r.id === run.repoId)} reviewing={review} />
+    viewKey = `run:${run.id}`
+  } else {
+    body = <HomeWorkspace activeRepo={activeRepo} />
+    viewKey = `home:${activeRepo ?? 'all'}`
+  }
 
   const wideReview = reviewWidth >= 700
 
@@ -272,7 +279,9 @@ export default function App() {
       </div>
       <div className="main-stage">
         <TopNavBar route={route} run={run} />
-        {body}
+        <div className="view-stage" key={viewKey}>
+          {body}
+        </div>
       </div>
       {run && review && route.view === 'run' && (
         <div className="rv-wrap">

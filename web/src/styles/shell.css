@@ -27,7 +27,16 @@
   overflow: hidden;
   background: var(--bg);
 }
-.main-stage > :last-child {
+.view-stage {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: viewEnter 0.28s var(--ease-expo);
+}
+.view-stage > * {
   flex: 1 1 0;
   min-height: 0;
   height: auto;
@@ -37,10 +46,11 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 40px;
-  padding: 0 14px;
+  height: 44px;
+  padding: 0 18px;
   border-bottom: 1px solid var(--line);
-  background: var(--side);
+  background: color-mix(in srgb, var(--side) 88%, transparent);
+  backdrop-filter: blur(12px);
   flex-shrink: 0;
   min-width: 0;
 }
@@ -336,26 +346,45 @@
   flex-shrink: 0;
 }
 .side-nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 9px;
-  height: 31px;
+  height: 32px;
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: 8px;
   font-size: var(--fs-sm);
   font-weight: 450;
   color: var(--text-2);
   text-decoration: none;
   white-space: nowrap;
-  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease), color 0.15s var(--ease), box-shadow 0.15s var(--ease);
+  transition:
+    background-color 0.18s var(--ease),
+    border-color 0.18s var(--ease),
+    color 0.18s var(--ease),
+    box-shadow 0.18s var(--ease),
+    transform 0.16s var(--ease);
+}
+.side-nav-item::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 7px;
+  bottom: 7px;
+  width: 2.5px;
+  border-radius: 0 3px 3px 0;
+  background: var(--accent);
+  opacity: 0;
+  transform: scaleY(0.35);
+  transition: opacity 0.2s var(--ease-expo), transform 0.24s var(--ease-expo);
 }
 .side-nav-item svg {
   width: 15px;
   height: 15px;
   color: var(--text-3);
   flex-shrink: 0;
-  transition: color 0.15s var(--ease), transform 0.24s var(--ease);
+  transition: color 0.18s var(--ease), transform 0.24s var(--ease-expo);
 }
 .side-nav-item:hover {
   background: var(--hover);
@@ -364,12 +393,19 @@
 .side-nav-item:hover svg {
   color: var(--text-2);
 }
+.side-nav-item:active {
+  transform: scale(0.985);
+}
 .side-nav-item[aria-current='page'] {
   background: var(--raised);
   border-color: var(--line);
   color: var(--text);
   font-weight: 500;
   box-shadow: var(--shadow-sm);
+}
+.side-nav-item[aria-current='page']::before {
+  opacity: 1;
+  transform: scaleY(1);
 }
 .side-nav-item[aria-current='page'] svg {
   color: var(--accent);
@@ -474,14 +510,35 @@
   color: var(--text);
 }
 
+.ws-section-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 2px 14px 4px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+  flex-shrink: 0;
+}
+.ws-section-count {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--text-3);
+}
+
 .s-scroll {
   flex: 1;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 7px;
   overflow-y: auto;
-  padding: 4px 10px 18px;
+  padding: 2px 10px 16px;
 }
 
 /* 搜索栏 */
@@ -592,6 +649,20 @@
   color: var(--text);
 }
 
+.ws-chevron {
+  flex-shrink: 0;
+  width: 11px;
+  height: 11px;
+  color: var(--text-3);
+  opacity: 0.72;
+  transform: rotate(0deg);
+  transition: transform 0.22s var(--ease-expo), color 0.16s var(--ease), opacity 0.16s var(--ease);
+}
+.ws-chevron[data-open='true'] {
+  transform: rotate(90deg);
+  opacity: 0.95;
+}
+
 .ws-folder-icon {
   flex-shrink: 0;
   width: 15px;
@@ -650,11 +721,26 @@
   height: 13px;
 }
 
+.ws-tree-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.26s var(--ease-expo), opacity 0.2s var(--ease);
+}
+.ws-tree-collapse[data-open='true'] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.ws-tree-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
 .ws-tree-children {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  padding-left: 16px;
+  padding: 2px 0 2px 20px;
 }
 
 /* 会话列表项 */

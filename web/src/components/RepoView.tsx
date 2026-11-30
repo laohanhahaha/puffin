@@ -26,7 +26,7 @@ export function RepoView({ id }: { id: string }) {
   return (
     <section className="t" aria-label={`仓库 ${repo.id}`}>
       <div className="t-scroll">
-        <div className="t-col rp">
+        <div className="rp-col rp">
           <div className="rp-title">
             <h1>{repo.id}</h1>
             <button

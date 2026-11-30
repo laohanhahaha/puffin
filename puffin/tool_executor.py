@@ -109,10 +109,32 @@ class ToolExecutor:
                 ),
             )
 
+        plugins = getattr(agent, "plugins", None)
+        effective_args = args
+        if plugins is not None:
+            effective_args, blocked_reason, blocking_plugin = plugins.run_before_tool(name, args, bool(tool["risky"]))
+            if blocked_reason:
+                if getattr(agent, "current_task_state", None) is not None:
+                    agent.emit_trace(
+                        agent.current_task_state,
+                        "plugin_hook_blocked",
+                        {"plugin": blocking_plugin, "tool": name, "reason": blocked_reason},
+                    )
+                return ToolExecutionResult(
+                    content=f"error: {blocked_reason}",
+                    metadata=_metadata(
+                        "rejected",
+                        tool_error_code="plugin_blocked",
+                        security_event_type="plugin_blocked",
+                        risk_level="high",
+                        read_only=False,
+                    ),
+                )
+
         before_snapshot = agent.capture_workspace_snapshot() if tool["risky"] else {}
         after_snapshot = before_snapshot
         try:
-            raw = tool["run"](args)
+            raw = tool["run"](effective_args)
             content = raw if name == "load_skill" else clip(raw)
             after_snapshot = agent.capture_workspace_snapshot() if tool["risky"] else before_snapshot
             affected_paths, diff_summary = agent.diff_workspace_snapshots(before_snapshot, after_snapshot)
@@ -128,7 +150,7 @@ class ToolExecutor:
                 elif exit_code != 0:
                     tool_status = "error"
                     tool_error_code = "tool_failed"
-            agent.update_memory_after_tool(name, args, content)
+            agent.update_memory_after_tool(name, effective_args, content)
             metadata = _metadata(
                 tool_status,
                 tool_error_code=tool_error_code,
@@ -139,6 +161,10 @@ class ToolExecutor:
                 workspace_fingerprint=agent.workspace.fingerprint(),
                 diff_summary=diff_summary,
             )
+            if plugins is not None:
+                enriched = plugins.run_after_tool(name, effective_args, content, metadata)
+                if enriched != content:
+                    content = enriched if name == "load_skill" else clip(enriched)
             agent.record_process_note_for_tool(name, metadata)
             return ToolExecutionResult(content=content, metadata=metadata)
         except Exception as exc:

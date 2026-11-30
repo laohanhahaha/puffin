@@ -7,6 +7,33 @@
   height: 100%;
   overflow: hidden;
   background: var(--ambient), var(--bg);
+  container: thread / inline-size;
+}
+
+/* 审阅面板展开后对话栏变窄：收紧边距、隐藏次要状态标签，保证按钮不被裁切 */
+@container thread (max-width: 620px) {
+  .t > .t-head {
+    gap: 6px;
+    padding: 0 10px 0 14px;
+  }
+  .t > .t-head .t-status:not([data-status]) {
+    display: none;
+  }
+  .t .t-scroll > .t-col {
+    gap: 12px;
+    padding: 14px 16px 20px;
+  }
+  .t > .t-foot {
+    padding: 0 16px 12px;
+  }
+  .t .t-col > .t-user {
+    max-width: 100%;
+  }
+}
+@container thread (max-width: 440px) {
+  .t > .t-head .t-repo {
+    display: none;
+  }
 }
 
 .t-head {
@@ -15,7 +42,7 @@
   gap: 10px;
   flex-shrink: 0;
   height: 52px;
-  padding: 0 18px 0 22px;
+  padding: 0 16px 0 20px;
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--bg) 82%, transparent);
   backdrop-filter: blur(12px);
@@ -68,6 +95,7 @@
 .t-toggle {
   margin-left: auto;
   flex-shrink: 0;
+  white-space: nowrap;
   height: 28px;
   padding: 0 12px;
   border: 1px solid var(--line-strong);
@@ -99,18 +127,18 @@
 .t-col {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  max-width: 740px;
+  gap: 14px;
+  max-width: 860px;
   margin: 0 auto;
-  padding: 24px 32px 44px;
-  animation: fadeUp 0.22s var(--ease);
+  padding: 18px 28px 28px;
+  animation: fadeUp 0.24s var(--ease-expo);
 }
 .t-foot {
   flex-shrink: 0;
   width: 100%;
-  max-width: 740px;
+  max-width: 860px;
   margin: 0 auto;
-  padding: 0 32px 22px;
+  padding: 0 28px 16px;
 }
 
 /* 用户消息气泡 */
@@ -281,7 +309,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px 20px;
+  padding: 14px 16px;
   border: 1px solid var(--accent-line);
   border-radius: var(--r-md);
   background: var(--accent-wash);
@@ -372,7 +400,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 18px 20px;
+  padding: 14px 16px;
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
   background: var(--surface);

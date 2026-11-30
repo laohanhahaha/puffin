@@ -56,6 +56,7 @@ export function useNow(ms = 1000) {
 
 export type SettingsSection = 'appearance' | 'models' | 'tasks' | 'workspace' | 'gateway'
 export type FleetTab = 'matrix' | 'batch' | 'worktrees' | 'release'
+export type PluginsTab = 'installed' | 'templates' | 'guide'
 
 export interface PendingDraft {
   repoId: string
@@ -86,6 +87,7 @@ export type Route =
   | { view: 'radar'; repo?: string }
   | { view: 'workflows'; id?: string }
   | { view: 'metrics' }
+  | { view: 'plugins'; tab?: PluginsTab }
   | { view: 'settings'; section?: SettingsSection }
   | { view: 'run'; id?: string; tab: RunTab }
   | { view: 'new'; repo?: string }
@@ -95,6 +97,7 @@ export type RunTab = 'steps' | 'plan' | 'diff' | 'verify' | 'pr' | 'report'
 const TABS: RunTab[] = ['steps', 'plan', 'diff', 'verify', 'pr', 'report']
 const SECTIONS: SettingsSection[] = ['appearance', 'models', 'tasks', 'workspace', 'gateway']
 const FLEET_TABS: FleetTab[] = ['matrix', 'batch', 'worktrees', 'release']
+const PLUGIN_TABS: PluginsTab[] = ['installed', 'templates', 'guide']
 
 function parse(hash: string): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent)
@@ -105,6 +108,10 @@ function parse(hash: string): Route {
   if (parts[0] === 'radar') return { view: 'radar', repo: parts[1] && parts[2] ? parts.slice(1).join('/') : undefined }
   if (parts[0] === 'workflows') return { view: 'workflows', id: parts[1] }
   if (parts[0] === 'metrics') return { view: 'metrics' }
+  if (parts[0] === 'plugins') {
+    const tab = PLUGIN_TABS.includes(parts[1] as PluginsTab) ? (parts[1] as PluginsTab) : 'installed'
+    return { view: 'plugins', tab }
+  }
   if (parts[0] === 'settings') {
     const section = SECTIONS.includes(parts[1] as SettingsSection) ? (parts[1] as SettingsSection) : 'appearance'
     return { view: 'settings', section }
@@ -120,6 +127,7 @@ export function href(r: Route) {
   if (r.view === 'radar') return r.repo ? `#/radar/${r.repo}` : '#/radar'
   if (r.view === 'workflows') return r.id ? `#/workflows/${r.id}` : '#/workflows'
   if (r.view === 'metrics') return '#/metrics'
+  if (r.view === 'plugins') return r.tab && r.tab !== 'installed' ? `#/plugins/${r.tab}` : '#/plugins'
   if (r.view === 'settings') return r.section && r.section !== 'appearance' ? `#/settings/${r.section}` : '#/settings'
   if (r.view === 'new') return r.repo ? `#/new/${r.repo}` : '#/new'
   if (r.view === 'repo') return `#/repo/${r.id}`
@@ -137,6 +145,9 @@ export function parentRoute(r: Route): Route | undefined {
     return r.id ? { view: 'workflows' } : { view: 'run', tab: 'steps' }
   }
   if (r.view === 'metrics') return { view: 'run', tab: 'steps' }
+  if (r.view === 'plugins') {
+    return r.tab && r.tab !== 'installed' ? { view: 'plugins', tab: 'installed' } : { view: 'run', tab: 'steps' }
+  }
   if (r.view === 'settings') {
     return r.section && r.section !== 'appearance' ? { view: 'settings', section: 'appearance' } : { view: 'run', tab: 'steps' }
   }

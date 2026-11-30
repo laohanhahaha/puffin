@@ -1,3 +1,4 @@
+import { createMockPluginsClient } from './plugins'
 import type {
   ApprovalMode,
   BatchCampaignInput,
@@ -1028,6 +1029,8 @@ export class MockGateway implements GatewayClient {
     })
     this.schedule(id, 500)
   }
+
+  readonly plugins = createMockPluginsClient()
 
   setSpeed = (speed: number) => this.set({ speed })
 

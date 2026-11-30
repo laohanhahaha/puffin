@@ -1,3 +1,4 @@
+import { fitSvgLabel } from '../svgText'
 import type { Run, Subtask } from '../types'
 
 const STATE: Record<Subtask['status'], string> = { pending: '待执行', running: '进行中', done: '已完成' }
@@ -116,7 +117,7 @@ function SubtaskDag({ run, subtasks }: { run: Run; subtasks: Subtask[] }) {
             )
           })}
           {[...pos.values()].map(({ x, y, st }) => {
-            const label = st.title.length > 16 ? `${st.title.slice(0, 15)}…` : st.title
+            const label = fitSvgLabel(`${st.status === 'done' ? '✓ ' : ''}${st.title}`, NODE_W - 22)
             const fileCount = (st.changedFiles ?? st.files).length
             return (
               <g
@@ -130,7 +131,6 @@ function SubtaskDag({ run, subtasks }: { run: Run; subtasks: Subtask[] }) {
                 <title>{st.title}</title>
                 <rect width={NODE_W} height={NODE_H} rx={7} />
                 <text x={10} y={18} className="br-node-title">
-                  {st.status === 'done' ? '✓ ' : ''}
                   {label}
                 </text>
                 <text x={10} y={33} className="br-node-sub">

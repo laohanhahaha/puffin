@@ -593,12 +593,82 @@ export interface GatewayRuntimeSettings {
   notice?: string
 }
 
+export interface PluginCommandSummary {
+  name: string
+  description: string
+  plugin: string
+  template: string
+}
+
+export interface PluginItem {
+  name: string
+  version: string
+  description: string
+  author: string
+  entry: string
+  tags: string[]
+  config: Record<string, unknown>
+  source: 'user' | 'repo'
+  directory: string
+  loaded: boolean
+  enabled: boolean
+  trusted: boolean
+  error: string
+  tools: string[]
+  hooks: string[]
+  commands: string[]
+  manifestJson: string
+  code: string
+}
+
+export interface PluginTemplateItem {
+  id: string
+  name: string
+  version: string
+  description: string
+  author: string
+  tags: string[]
+  installed: boolean
+  manifestJson: string
+  code: string
+}
+
+export interface PluginsSnapshot {
+  homeDir: string
+  repoId?: string
+  plugins: PluginItem[]
+  commands: PluginCommandSummary[]
+  templates: PluginTemplateItem[]
+  notices: { plugin?: string; source?: string; event?: string; reason: string }[]
+}
+
+export interface PluginTestResult {
+  name: string
+  ok: boolean
+  loaded: boolean
+  tools: string[]
+  hooks: string[]
+  commands: PluginCommandSummary[]
+  error: string
+  notices: { plugin?: string; source?: string; event?: string; reason: string }[]
+}
+
+export interface PluginsClient {
+  list: (repoId?: string) => Promise<PluginsSnapshot>
+  installTemplate: (input: { template: string; name?: string; repo?: string }) => Promise<PluginsSnapshot>
+  save: (name: string, input: { manifestJson?: string; description?: string; code: string; repo?: string }) => Promise<PluginsSnapshot>
+  toggle: (name: string, input: { enabled?: boolean; trust?: boolean; repo?: string }) => Promise<PluginsSnapshot>
+  test: (name: string, input?: { repo?: string; allowRepo?: boolean }) => Promise<PluginTestResult>
+  remove: (name: string, repo?: string) => Promise<PluginsSnapshot>
+}
+
 export interface GatewayClient {
   github?:GitHubClient
   radar?: RadarClient
   fleet?: FleetClient
   studio?: StudioClient
   models?: ModelsClient
+  plugins?: PluginsClient
   getSettings?: () => Promise<GatewayRuntimeSettings>
   subscribe: (listener: () => void) => () => void
   snapshot: () => GatewayState

@@ -35,7 +35,7 @@ def tool_signature(tools):
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def build_prompt_prefix(workspace, tools, built_at=None, platform=None, *, profile=None, docker=False, skill_listing=""):
+def build_prompt_prefix(workspace, tools, built_at=None, platform=None, *, profile=None, docker=False, skill_listing="", plugin_prompt=""):
     platform = "posix" if docker else (platform or os.name)
     if platform == "nt":
         environment_text = (
@@ -105,6 +105,8 @@ def build_prompt_prefix(workspace, tools, built_at=None, platform=None, *, profi
         text += "\n\nDocker: /bin/sh，无网络。沙箱内不能用 git，改动由 puffin 在宿主机提交。"
     if skill_listing:
         text += "\n\n" + skill_listing
+    if plugin_prompt:
+        text += "\n\n" + plugin_prompt
     signature = tool_signature(tools)
     return PromptPrefix(
         text=text,

@@ -8,6 +8,8 @@ import { StudioApi } from './studio/api.js'
 import { StudioService } from './studio/studio.js'
 import { ModelsApi } from './models/api.js'
 import { Models } from './models/models.js'
+import { PluginsApi } from './plugins/api.js'
+import { PluginsService } from './plugins/plugins.js'
 import { Workflows } from './workflows/workflows.js'
 import { WorkflowApi } from './workflows/api.js'
 import { MetricsApi } from './observability/api.js'
@@ -48,5 +50,5 @@ export class Api {
     return { ok: true }
   }
 }
-@Module({ controllers: [GitHubApi, FleetApi, StudioApi, ModelsApi, Api, Events, ApprovalApi, MetricsApi, WorkflowApi], providers: [GitHubAuthService, GitHubRepos, GitHubRadar, FleetService, StudioService, Models, Projects, Runner, Runs, LocalOpener, Approvals, Triggers, Workflows] })
+@Module({ controllers: [GitHubApi, FleetApi, StudioApi, ModelsApi, PluginsApi, Api, Events, ApprovalApi, MetricsApi, WorkflowApi], providers: [GitHubAuthService, GitHubRepos, GitHubRadar, FleetService, StudioService, Models, PluginsService, Projects, Runner, Runs, LocalOpener, Approvals, Triggers, Workflows] })
 export class GatewayModule {}

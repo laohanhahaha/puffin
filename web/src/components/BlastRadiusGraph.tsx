@@ -1,3 +1,4 @@
+import { fitSvgLabel } from '../svgText'
 import type { ChangedFile, Run } from '../types'
 
 interface GraphNode {
@@ -219,8 +220,8 @@ export function BlastRadiusGraph({
           {allNodes.map((n) => {
             const x = COL_X[n.col]
             const clickable = Boolean(n.filePath)
-            const displayLabel = n.label.length > 20 ? `${n.label.slice(0, 19)}…` : n.label
-            const displaySub = n.sub && n.sub.length > 22 ? `${n.sub.slice(0, 21)}…` : n.sub
+            const displayLabel = fitSvgLabel(n.label, NODE_W - 22, 11)
+            const displaySub = n.sub ? fitSvgLabel(n.sub, NODE_W - 22, 10) : n.sub
             return (
               <g
                 key={n.id}

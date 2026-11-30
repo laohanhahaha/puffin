@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 import { shortAgo, STATUS_LABEL } from '../format'
 import { updateSettings, useSettings } from '../settings'
-import { go, setWorkspace, useGateway, useNow, type Route } from '../store'
-import type { Run } from '../types'
+import { gateway, go, setPendingDraft, setWorkspace, useGateway, useNow, type Route } from '../store'
+import type { PluginCommandSummary, Run } from '../types'
 
 interface PaletteItem {
   id: string
-  group: '操作' | '当前会话' | '仓库' | '会话'
+  group: '操作' | '插件命令' | '当前会话' | '仓库' | '会话'
   title: string
   subtitle?: string
   badge?: string
@@ -33,14 +33,27 @@ export function CommandPalette({
   const now = useNow(30_000)
   const [query, setQuery] = useState('')
   const [cursor, setCursor] = useState(0)
+  const [pluginCommands, setPluginCommands] = useState<PluginCommandSummary[]>([])
   const inputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (!open) return
     const frame = requestAnimationFrame(() => inputRef.current?.focus())
-    return () => cancelAnimationFrame(frame)
-  }, [open])
+    let cancelled = false
+    if (gateway.plugins) {
+      void gateway.plugins
+        .list(activeRepo)
+        .then((snap) => {
+          if (!cancelled) setPluginCommands(snap.commands)
+        })
+        .catch(() => {})
+    }
+    return () => {
+      cancelled = true
+      cancelAnimationFrame(frame)
+    }
+  }, [open, activeRepo])
 
   if (!open) return null
 
@@ -116,6 +129,37 @@ export function CommandPalette({
       keywords: 'workflow 流程 审批',
       run: () => closeAnd(() => go({ view: 'workflows' })),
     },
+    {
+      id: 'act-plugins',
+      group: '操作',
+      title: '打开插件扩展中心',
+      subtitle: '管理 Python 扩展插件、自定义工具、生命周期钩子与斜杠命令',
+      badge: 'Plugins',
+      keywords: 'plugin extension 插件 扩展 钩子 hook tool 模板',
+      run: () => closeAnd(() => go({ view: 'plugins', tab: 'installed' })),
+    },
+    ...pluginCommands.map(
+      (cmd): PaletteItem => ({
+        id: `plg-cmd-${cmd.plugin}-${cmd.name}`,
+        group: '插件命令',
+        title: `/${cmd.name}`,
+        subtitle: `${cmd.description}（来自插件 ${cmd.plugin}）`,
+        badge: 'Cmd',
+        keywords: `/${cmd.name} ${cmd.name} ${cmd.plugin} ${cmd.description} plugin command 插件 命令`,
+        run: () =>
+          closeAnd(() => {
+            const repoId = activeRepo ?? repos[0]?.id ?? ''
+            if (repoId) {
+              setPendingDraft({
+                repoId,
+                task: `/${cmd.name} `,
+                sourceLabel: `插件命令 /${cmd.name} · ${cmd.description}`,
+              })
+            }
+            go({ view: 'new', repo: repoId || undefined })
+          }),
+      }),
+    ),
     {
       id: 'act-metrics',
       group: '操作',

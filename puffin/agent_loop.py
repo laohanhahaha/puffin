@@ -74,6 +74,8 @@ class AgentLoop:
             prompt_cache_key = prompt_metadata.get("prompt_cache_key")
             prompt_cache_retention = "in_memory"
         model_started_at = time.monotonic()
+        if getattr(agent, "plugins", None) is not None:
+            agent.plugins.emit("before_model", {"run_id": task_state.run_id, "purpose": purpose, "attempts": task_state.attempts})
         try:
             raw = agent.model_client.complete(
                 prompt,
@@ -104,6 +106,8 @@ class AgentLoop:
                 "purpose": purpose,
             },
         )
+        if getattr(agent, "plugins", None) is not None:
+            agent.plugins.emit("after_model", {"run_id": task_state.run_id, "purpose": purpose, "kind": kind})
         return raw, kind, payload
 
     def _finish_success(self, task_state, user_message, final, run_started_at):
@@ -113,6 +117,8 @@ class AgentLoop:
         agent.promote_durable_memory(user_message, final)
         checkpoint = agent.create_checkpoint(task_state, user_message, trigger="run_finished")
         agent.run_store.write_task_state(task_state)
+        if getattr(agent, "plugins", None) is not None:
+            agent.plugins.emit("on_run_finish", {"run_id": task_state.run_id, "status": task_state.status, "final_answer": final})
         agent.emit_trace(
             task_state,
             "checkpoint_created",
@@ -160,6 +166,10 @@ class AgentLoop:
             agent.emit_trace(task_state, 'skills_available', dict(available=agent.skill_report()['available'], notices=agent.skills.notices))
             for skill in agent.preload_skills:
                 agent.emit_trace(task_state, 'skill_loaded', dict(name=skill.name, source=skill.source, chars=len(skill.body), preloaded=True))
+        if getattr(agent, "plugins", None) is not None:
+            if agent.plugins.records or agent.plugins.notices:
+                agent.emit_trace(task_state, "plugins_loaded", agent.plugins.report())
+            agent.plugins.emit("on_run_start", {"run_id": task_state.run_id, "user_message": user_message})
         return task_state, run_started_at
 
     def run(self, user_message, run_id=None):
@@ -368,6 +378,8 @@ class AgentLoop:
         agent.promote_durable_memory(user_message, final)
         agent.run_store.write_task_state(task_state)
         checkpoint = agent.create_checkpoint(task_state, user_message, trigger=task_state.stop_reason or "run_stopped")
+        if getattr(agent, "plugins", None) is not None:
+            agent.plugins.emit("on_run_finish", {"run_id": task_state.run_id, "status": task_state.status, "final_answer": final})
         agent.emit_trace(
             task_state,
             "checkpoint_created",

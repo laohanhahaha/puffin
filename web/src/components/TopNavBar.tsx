@@ -1,4 +1,4 @@
-import { goBack, goForward, href, parentRoute, useNavHistory, type FleetTab, type Route, type RunTab, type SettingsSection } from '../store'
+import { goBack, goForward, href, parentRoute, useNavHistory, type FleetTab, type PluginsTab, type Route, type RunTab, type SettingsSection } from '../store'
 import type { Run } from '../types'
 
 interface Crumb {
@@ -11,6 +11,12 @@ const FLEET_LABELS: Record<FleetTab, string> = {
   batch: '批量编排',
   worktrees: '磁盘管家',
   release: '发版与周报',
+}
+
+const PLUGIN_LABELS: Record<PluginsTab, string> = {
+  installed: '已安装',
+  templates: '官方模板',
+  guide: '开发指南',
 }
 
 const SETTINGS_LABELS: Record<SettingsSection, string> = {
@@ -51,6 +57,12 @@ function buildCrumbs(route: Route, run?: Run): Crumb[] {
 
   if (route.view === 'metrics') {
     return [root, { label: '观测' }]
+  }
+
+  if (route.view === 'plugins') {
+    const tab = route.tab ?? 'installed'
+    if (tab === 'installed') return [root, { label: '插件' }]
+    return [root, { label: '插件', to: '#/plugins' }, { label: PLUGIN_LABELS[tab] }]
   }
 
   if (route.view === 'settings') {

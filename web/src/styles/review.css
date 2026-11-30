@@ -7,7 +7,14 @@
   height: 100%;
   border-left: 1px solid var(--line);
   background: var(--side);
-  animation: slideInRight 0.24s var(--ease);
+  animation: slideInRight 0.28s var(--ease-expo);
+}
+
+.rv-panel-anim {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  animation: tabReveal 0.22s var(--ease-expo);
 }
 
 .rv-head {
@@ -130,7 +137,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: 20px 20px 32px;
+  padding: 14px 16px 22px;
   font-size: var(--fs-sm);
   line-height: 1.7;
   animation: fadeUp 0.18s var(--ease);
@@ -142,7 +149,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 20px;
+  padding: 10px 16px;
   border-top: 1px solid var(--accent-line);
   background: var(--accent-wash);
   font-size: var(--fs-sm);
@@ -159,14 +166,14 @@
   color: var(--text-2);
 }
 .rv-section {
-  margin-top: 24px;
-  padding-top: 18px;
+  margin-top: 16px;
+  padding-top: 14px;
   border-top: 1px solid var(--line);
 }
 .rv-kv {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  gap: 8px 18px;
+  gap: 6px 16px;
 }
 .rv-kv dt {
   color: var(--text-3);
@@ -390,7 +397,7 @@
 
 /* 计划 */
 .pl-goal {
-  margin-bottom: 18px;
+  margin-bottom: 12px;
   font-size: var(--fs-md);
   color: var(--text);
   overflow-wrap: anywhere;
@@ -398,7 +405,7 @@
 .pl-steps {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 12px;
   counter-reset: step;
 }
 .pl-step {
@@ -1018,7 +1025,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  margin-bottom: 18px;
+  margin-bottom: 12px;
   padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
@@ -1045,7 +1052,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px 18px;
+  padding: 12px 14px;
   border: 1px solid var(--line);
   border-radius: var(--r-md);
   background: var(--surface);

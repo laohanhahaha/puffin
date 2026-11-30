@@ -167,18 +167,20 @@ export function ReviewPanel({
       )}
 
       <div className="rv-body" role="tabpanel">
-        {active === 'diff' && (
-          <DiffTab
-            run={run}
-            onModeChange={(m) => {
-              if (m === 'split' && onToggleWide) onToggleWide(true)
-            }}
-          />
-        )}
-        {active === 'plan' && <PlanTab run={run} />}
-        {active === 'verify' && <VerifyTab run={run} />}
-        {active === 'pr' && <PrTab run={run} />}
-        {active === 'report' && <ReportTab run={run} />}
+        <div className="rv-panel-anim" key={active}>
+          {active === 'diff' && (
+            <DiffTab
+              run={run}
+              onModeChange={(m) => {
+                if (m === 'split' && onToggleWide) onToggleWide(true)
+              }}
+            />
+          )}
+          {active === 'plan' && <PlanTab run={run} />}
+          {active === 'verify' && <VerifyTab run={run} />}
+          {active === 'pr' && <PrTab run={run} />}
+          {active === 'report' && <ReportTab run={run} />}
+        </div>
       </div>
       {pending && (
         <footer className="rv-bar">

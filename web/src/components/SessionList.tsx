@@ -80,7 +80,7 @@ export function SessionList({ route, onOpenPalette }: { route: Route; onOpenPale
   }, [rawWorkspace, repos.length, activeRepo])
 
   const parents = runs.filter((r) => !r.parentId)
-  const currentId = route.view === 'run' ? (route.id ?? parents[0]?.id) : undefined
+  const currentId = route.view === 'run' ? route.id : undefined
   const currentRunRepo = route.view === 'run' ? runs.find((r) => r.id === currentId)?.repoId : route.view === 'repo' ? route.id : route.view === 'new' || route.view === 'radar' ? route.repo : undefined
 
   const runsByRepo = new Map<string, Run[]>()
@@ -248,6 +248,12 @@ export function SessionList({ route, onOpenPalette }: { route: Route; onOpenPale
           </svg>
           <span>观测</span>
         </a>
+        <a className="side-nav-item" href="#/plugins" aria-current={route.view === 'plugins' ? 'page' : undefined}>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="M6 2.5v3M10 2.5v3M4.2 5.5h7.6v2.1a3.8 3.8 0 0 1-7.6 0V5.5ZM8 11.4V14" />
+          </svg>
+          <span>插件</span>
+        </a>
       </div>
 
       {(realMode || groups.length > 3 || parents.length > 5) && (
@@ -278,6 +284,13 @@ export function SessionList({ route, onOpenPalette }: { route: Route; onOpenPale
         </div>
       )}
 
+      {groups.length > 0 && (
+        <div className="ws-section-label">
+          <span>工作空间</span>
+          <span className="ws-section-count">{visibleGroups.length}</span>
+        </div>
+      )}
+
       <div className="s-scroll" aria-label="仓库与会话">
         {visibleGroups.length === 0 ? (
           <p className="s-empty">{groups.length === 0 ? '暂无仓库，连接 GitHub 后自动同步。' : '没有匹配的仓库或会话。'}</p>
@@ -300,6 +313,9 @@ export function SessionList({ route, onOpenPalette }: { route: Route; onOpenPale
                     onClick={() => toggleGroup(group.id)}
                     title={group.id}
                   >
+                    <svg className="ws-chevron" data-open={!isCollapsed || undefined} viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                      <path d="M4.2 2.8 7.6 6 4.2 9.2" />
+                    </svg>
                     <FolderIcon />
                     <span className="ws-tree-name">{group.name}</span>
                     {metaMap[group.id]?.pinned && <span className="ws-pin" aria-label="已置顶" title="星标置顶">★</span>}
@@ -338,35 +354,37 @@ export function SessionList({ route, onOpenPalette }: { route: Route; onOpenPale
                   </div>
                 </div>
 
-                {!isCollapsed && (
-                  <div className="ws-tree-children">
-                    {visibleRuns.length === 0 ? (
-                      <a
-                        className="ws-tree-empty"
-                        href={href({ view: 'new', repo: group.id })}
-                        onClick={() => setWorkspace(group.id)}
-                      >
-                        还没有会话
-                      </a>
-                    ) : (
-                      <>
-                        {visibleRuns.map((run) => (
-                          <RunItem key={run.id} run={run} current={run.id === currentId} now={now} />
-                        ))}
-                        {hiddenCount > 0 && (
-                          <button type="button" className="ws-tree-more" onClick={() => toggleExpandAll(group.id)}>
-                            展开其余 {hiddenCount} 条会话
-                          </button>
-                        )}
-                        {showAll && !query && group.runs.length > MAX_VISIBLE_RUNS && (
-                          <button type="button" className="ws-tree-more" onClick={() => toggleExpandAll(group.id)}>
-                            收起部分会话
-                          </button>
-                        )}
-                      </>
-                    )}
+                <div className="ws-tree-collapse" data-open={!isCollapsed || undefined}>
+                  <div className="ws-tree-collapse-inner">
+                    <div className="ws-tree-children">
+                      {visibleRuns.length === 0 ? (
+                        <a
+                          className="ws-tree-empty"
+                          href={href({ view: 'new', repo: group.id })}
+                          onClick={() => setWorkspace(group.id)}
+                        >
+                          还没有会话
+                        </a>
+                      ) : (
+                        <>
+                          {visibleRuns.map((run) => (
+                            <RunItem key={run.id} run={run} current={run.id === currentId} now={now} />
+                          ))}
+                          {hiddenCount > 0 && (
+                            <button type="button" className="ws-tree-more" onClick={() => toggleExpandAll(group.id)}>
+                              展开其余 {hiddenCount} 条会话
+                            </button>
+                          )}
+                          {showAll && !query && group.runs.length > MAX_VISIBLE_RUNS && (
+                            <button type="button" className="ws-tree-more" onClick={() => toggleExpandAll(group.id)}>
+                              收起部分会话
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </div>
-                )}
+                </div>
               </section>
             )
           })
