@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -166,7 +166,12 @@ def _current_locale():
 
 
 def _now_in_timezone(timezone_name):
-    return datetime.now(ZoneInfo(timezone_name)).strftime("%Y-%m-%dT%H:%M:%S%z")
+    normalized = str(timezone_name or DEFAULT_TIMEZONE).strip()
+    if normalized.upper() in ("UTC", "ETC/UTC", "GMT", "Z"):
+        tz = timezone.utc
+    else:
+        tz = ZoneInfo(normalized)
+    return datetime.now(tz).strftime("%Y-%m-%dT%H:%M:%S%z")
 
 
 def _artifact_path_for_task(task):

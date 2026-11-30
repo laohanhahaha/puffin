@@ -302,3 +302,14 @@ def test_run_verifier_on_posix_always_uses_shell(monkeypatch, tmp_path):
     evaluator_module._run_verifier("python3 -c 'print(1)'", cwd=tmp_path, platform="posix")
 
     assert calls == [("python3 -c 'print(1)'", {"cwd": tmp_path, "shell": True, "capture_output": True, "text": True})]
+
+
+def test_now_in_timezone_utc_works_without_tzdata(monkeypatch):
+    def fail_zoneinfo(name):
+        raise AssertionError(f"ZoneInfo should not be needed for {name}")
+
+    monkeypatch.setattr(evaluator_module, "ZoneInfo", fail_zoneinfo)
+
+    stamp = evaluator_module._now_in_timezone("UTC")
+
+    assert stamp.endswith("+0000")
