@@ -156,6 +156,65 @@ export interface VerifyRound {
   outputTail: string
 }
 
+export type TestLockMode = 'audit' | 'strict' | 'off'
+
+export interface BaselineLockReport {
+  status: 'untouched' | 'passed' | 'tampered' | 'inconclusive' | 'skipped'
+  touchedFiles: string[]
+  tamperedAssertions: string[]
+  exitCode?: number
+  durationMs?: number
+  failing?: string[]
+  outputTail?: string
+  detail?: string
+}
+
+export interface RedGreenReport {
+  status: 'proven' | 'tautological' | 'inconclusive' | 'skipped'
+  source?: 'baseline_red' | 'mutation_replay'
+  timedOut?: boolean
+  exitCode?: number
+  durationMs?: number
+  failingOnBase?: string[]
+  outputTail?: string
+  detail?: string
+}
+
+export interface TestLockReport {
+  mode: TestLockMode
+  verdict: 'verified' | 'clean' | 'warning' | 'blocked' | 'off' | 'skipped'
+  blocked: boolean
+  violations?: string[]
+  reason?: string
+  baselineLock: BaselineLockReport
+  redGreen: RedGreenReport
+}
+
+export interface BlindReviewFinding {
+  severity: 'high' | 'medium' | 'info'
+  title: string
+  detail: string
+  suggestion: string
+  file?: string
+  line?: number
+}
+
+export interface BlindReviewReport {
+  mode: TestLockMode
+  status: string
+  verdict?: 'approve' | 'caution' | 'reject'
+  score?: number
+  provider?: string
+  model?: string
+  durationMs?: number
+  tokens?: number
+  blocked: boolean
+  summary?: string
+  reason?: string
+  error?: string
+  findings: BlindReviewFinding[]
+}
+
 export interface Verification {
   baseline?: { countsKnown: boolean; exitCode: number }
   reason?: string
@@ -167,6 +226,8 @@ export interface Verification {
   testsAfter?: number
   suspicious: boolean
   suspiciousReason?: string
+  test_lock?: TestLockReport
+  blind_review?: BlindReviewReport
 }
 
 export type SyncValue = 'added' | 'updated' | 'unchanged_with_reason' | 'missing'
@@ -211,6 +272,7 @@ export interface Run {
   task: string
   status: RunStatus
   approvalMode: ApprovalMode
+  testLock?: TestLockMode
   publish: boolean
   createdAt: number
   finishedAt?: number
@@ -238,15 +300,21 @@ export interface GatewayState {
 }
 
 export type ModelProvider = 'openai' | 'anthropic' | 'deepseek' | 'ollama'
+export type ModelProtocol = 'responses' | 'chat' | 'messages'
 export type DeepSeekProtocol = 'messages' | 'responses'
+export type ModelReasoningEffort = 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh'
+export type ModelEffortPreset = 'none' | 'off-low-high' | 'low-high' | 'off-high' | 'low-xhigh' | 'off-xhigh'
 
 export interface ModelProfile {
   id: string
+  providerId?: string
   name: string
   provider: ModelProvider
   model: string
   baseUrl: string
-  protocol?: DeepSeekProtocol
+  protocol?: ModelProtocol
+  effortPreset?: ModelEffortPreset
+  defaultEffort?: ModelReasoningEffort
   hasApiKey: boolean
   apiKeyHint?: string
   isDefault: boolean
@@ -254,11 +322,14 @@ export interface ModelProfile {
 }
 
 export interface ModelInput {
+  providerId?: string
   name: string
   provider: ModelProvider
   model: string
   baseUrl: string
-  protocol?: DeepSeekProtocol
+  protocol?: ModelProtocol
+  effortPreset?: ModelEffortPreset
+  defaultEffort?: ModelReasoningEffort
   apiKey?: string
   clearApiKey?: boolean
   setDefault?: boolean
@@ -269,12 +340,33 @@ export interface ModelsResponse {
   models: ModelProfile[]
 }
 
+export interface ModelProbeInput {
+  id?: string
+  provider: ModelProvider
+  protocol?: ModelProtocol
+  baseUrl: string
+  apiKey?: string
+}
+
+export interface ModelPingResult {
+  id?: string
+  ok: boolean
+  status: number
+  latencyMs: number
+  endpoint?: string
+  message: string
+  errorLog?: string
+  models?: string[]
+}
+
 export interface ModelsClient {
   list: () => Promise<ModelsResponse>
   create: (input: ModelInput) => Promise<ModelsResponse & { id: string }>
   update: (id: string, input: ModelInput) => Promise<ModelsResponse>
   remove: (id: string) => Promise<ModelsResponse>
   setDefault: (id?: string) => Promise<ModelsResponse>
+  ping?: (id: string) => Promise<ModelPingResult>
+  probe?: (input: ModelProbeInput) => Promise<ModelPingResult>
 }
 
 export interface RadarLabel {
@@ -399,6 +491,7 @@ export interface BatchCampaignInput {
   repoIds: string[]
   task: string
   approvalMode: ApprovalMode
+  testLock?: TestLockMode
   publish: boolean
   modelId?: string
 }
@@ -419,6 +512,7 @@ export interface CampaignView {
   title: string
   task: string
   approvalMode: ApprovalMode
+  testLock?: TestLockMode
   publish: boolean
   modelId?: string
   createdAt: number
@@ -570,9 +664,72 @@ export interface CreateRunInput {
   base: string
   task: string
   approvalMode: ApprovalMode
+  testLock?: TestLockMode
+  blindReview?: TestLockMode
+  refereeModelId?: string
+  planWithReferee?: boolean
   publish: boolean
   modelId?: string
+  reasoningEffort?: ModelReasoningEffort
   issueNumber?: number
+}
+
+export type ArenaSlot = 'A' | 'B'
+
+export interface ArenaContestantView {
+  slot: ArenaSlot
+  label: string
+  modelId?: string
+  modelName?: string
+  strategy?: string
+  runId?: string
+  error?: string
+  status?: RunStatus | string
+  verifyStatus?: string
+  testLockVerdict?: string
+  blindVerdict?: string
+  filesChanged: number
+  additions: number
+  deletions: number
+  totalSteps: number
+  totalTokens: number
+  durationMs?: number
+  branch?: string
+  worktreePath?: string
+  prNumber?: number
+  prUrl?: string
+  pendingApprovals: number
+}
+
+export interface ArenaView {
+  id: string
+  title: string
+  repoId: string
+  base?: string
+  task: string
+  approvalMode: ApprovalMode
+  testLock?: TestLockMode
+  createdAt: number
+  winnerSlot?: ArenaSlot
+  decidedAt?: number
+  contestants: [ArenaContestantView, ArenaContestantView]
+}
+
+export interface CreateArenaInput {
+  title?: string
+  repoId: string
+  base?: string
+  task: string
+  approvalMode: ApprovalMode
+  testLock?: TestLockMode
+  slotA: { label?: string; modelId?: string; strategy?: string }
+  slotB: { label?: string; modelId?: string; strategy?: string }
+}
+
+export interface ArenaClient {
+  list: () => Promise<ArenaView[]>
+  create: (input: CreateArenaInput) => Promise<ArenaView>
+  selectWinner: (id: string, winner: ArenaSlot, cancelOther?: boolean) => Promise<ArenaView>
 }
 
 export type CreateRunResult = { ok: true; id: string } | { ok: false; error: string }
@@ -666,6 +823,7 @@ export interface GatewayClient {
   github?:GitHubClient
   radar?: RadarClient
   fleet?: FleetClient
+  arena?: ArenaClient
   studio?: StudioClient
   models?: ModelsClient
   plugins?: PluginsClient

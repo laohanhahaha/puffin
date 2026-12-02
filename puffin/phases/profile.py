@@ -26,6 +26,12 @@ def project_settings(root):
         value = settings.get(name, minimum)
         if type(value) is not int or value < minimum:
             raise ValueError(f'{name} 必须是大于等于 {minimum} 的整数')
+    lock_mode = settings.get('test_lock')
+    if lock_mode is not None and lock_mode not in ('audit', 'strict', 'off'):
+        raise ValueError('test_lock 必须是 audit、strict 或 off')
+    blind_mode = settings.get('blind_review')
+    if blind_mode is not None and blind_mode not in ('audit', 'strict', 'off'):
+        raise ValueError('blind_review 必须是 audit、strict 或 off')
     return settings
 
 

@@ -51,6 +51,13 @@ export function prMarkdown(run: Run): string {
     if (v.status === 'passed' && first.failed > 0) L.push(`- 首次运行失败、已修复：${first.failing.map(code).join('、')}`)
     if (v.baseline?.countsKnown === false || last.countsKnown === false) L.push('- 测试数量：无法比较基线与最终版本的用例数。')
     else L.push(`- 测试数量：从 ${v.testsBefore} 个变为 ${v.testsAfter ?? '…'} 个，${v.suspicious ? '可疑' : '没有删除或跳过测试'}`)
+    if (v.test_lock && v.test_lock.verdict !== 'off' && v.test_lock.verdict !== 'skipped') {
+      L.push(`- 基线测试锁：${code(v.test_lock.baselineLock.status)} — ${v.test_lock.baselineLock.detail ?? ''}`)
+      L.push(`- 红→绿证明：${code(v.test_lock.redGreen.status)} — ${v.test_lock.redGreen.detail ?? ''}`)
+    }
+    if (v.blind_review && v.blind_review.status === 'completed') {
+      L.push(`- 异构红军盲审（${code(v.blind_review.model || 'default')}）：${code(v.blind_review.verdict || 'caution')}（${v.blind_review.score ?? '-'}/100）— ${v.blind_review.summary ?? ''}`)
+    }
     L.push('')
   }
 

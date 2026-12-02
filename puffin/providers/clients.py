@@ -12,6 +12,26 @@ import urllib.request
 from http.client import RemoteDisconnected
 
 OPENAI_COMPATIBLE_USER_AGENT = "puffin/0.1"
+REASONING_EFFORT_CHOICES = ("off", "minimal", "low", "medium", "high", "xhigh")
+ANTHROPIC_EFFORT_BUDGETS = {
+    "minimal": 1024,
+    "low": 2048,
+    "medium": 4096,
+    "high": 8192,
+    "xhigh": 16384,
+}
+
+
+def _normalize_reasoning_effort(value):
+    if value is None:
+        return None
+    text = str(value).strip().lower()
+    if not text:
+        return None
+    if text not in REASONING_EFFORT_CHOICES:
+        choices = ", ".join(REASONING_EFFORT_CHOICES)
+        raise ValueError(f"unknown reasoning effort: {value}. expected one of: {choices}")
+    return text
 
 
 class FakeModelClient:
@@ -34,12 +54,13 @@ class FakeModelClient:
 
 
 class OllamaModelClient:
-    def __init__(self, model, host, temperature, top_p, timeout):
+    def __init__(self, model, host, temperature, top_p, timeout, reasoning_effort=None):
         self.model = model
         self.host = host.rstrip("/")
         self.temperature = temperature
         self.top_p = top_p
         self.timeout = timeout
+        self.reasoning_effort = _normalize_reasoning_effort(reasoning_effort)
         self.supports_prompt_cache = False
         self.last_completion_metadata = {}
 
@@ -52,7 +73,7 @@ class OllamaModelClient:
             "prompt": prompt,
             "stream": False,
             "raw": False,
-            "think": False,
+            "think": bool(self.reasoning_effort and self.reasoning_effort != "off"),
             "options": {
                 "num_predict": max_new_tokens,
                 "temperature": self.temperature,
@@ -227,19 +248,23 @@ def _extract_usage_cache_details(data):
 
 
 class OpenAICompatibleModelClient:
-    def __init__(self, model, base_url, api_key, temperature, timeout):
+    def __init__(self, model, base_url, api_key, temperature, timeout, reasoning_effort=None, api_mode="responses"):
         self.model = model
         self.base_url = _normalize_versioned_base_url(base_url)
         self.api_key = api_key
         self.temperature = temperature
         self.timeout = timeout
+        self.reasoning_effort = _normalize_reasoning_effort(reasoning_effort)
+        self.api_mode = api_mode if api_mode in ("responses", "chat") else "responses"
         # 当前只在明确支持 prompt cache 语义的后端上启用这条链路，
         # 避免对不支持的后端传一个“看起来统一、其实没意义”的伪参数。
-        self.supports_prompt_cache = any(host in self.base_url for host in ("openai.com", "right.codes"))
+        self.supports_prompt_cache = self.api_mode == "responses" and any(
+            host in self.base_url for host in ("openai.com", "right.codes")
+        )
         self.last_completion_metadata = {}
 
     def complete(self, prompt, max_new_tokens, prompt_cache_key=None, prompt_cache_retention=None):
-        """向 OpenAI-compatible `/responses` 接口发起一次模型调用。
+        """向 OpenAI-compatible `/responses` 或 `/chat/completions` 接口发起一次模型调用。
 
         为什么存在：
         runtime 不应该知道 HTTP 细节、SSE 细节、usage 字段长什么样，
@@ -256,30 +281,47 @@ class OpenAICompatibleModelClient:
         落到 provider API 的地方。
         """
         self.last_completion_metadata = {}
-        payload = {
-            "model": self.model,
-            "input": [
-                {
-                    "role": "user",
-                    "content": [
-                        {
-                            "type": "input_text",
-                            "text": prompt,
-                        }
-                    ],
-                }
-            ],
-            "max_output_tokens": max_new_tokens,
-            "stream": False,
-        }
-        if self.temperature is not None:
-            payload["temperature"] = self.temperature
-        # runtime 传入的是“稳定前缀”的签名，而不是整段 prompt 的签名。
-        # 这样缓存复用针对的是稳定段，不会因为动态 history 每轮变化而失效。
-        if self.supports_prompt_cache and prompt_cache_key:
-            payload["prompt_cache_key"] = prompt_cache_key
-        if self.supports_prompt_cache and prompt_cache_retention:
-            payload["prompt_cache_retention"] = prompt_cache_retention
+        active_effort = self.reasoning_effort if self.reasoning_effort and self.reasoning_effort != "off" else None
+        if self.api_mode == "chat":
+            payload = {
+                "model": self.model,
+                "messages": [{"role": "user", "content": prompt}],
+                "max_tokens": max_new_tokens,
+                "stream": False,
+            }
+            if active_effort:
+                payload["reasoning_effort"] = active_effort
+            elif self.temperature is not None:
+                payload["temperature"] = self.temperature
+            endpoint = self.base_url + "/chat/completions"
+        else:
+            payload = {
+                "model": self.model,
+                "input": [
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "input_text",
+                                "text": prompt,
+                            }
+                        ],
+                    }
+                ],
+                "max_output_tokens": max_new_tokens,
+                "stream": False,
+            }
+            if active_effort:
+                payload["reasoning"] = {"effort": active_effort}
+            elif self.temperature is not None:
+                payload["temperature"] = self.temperature
+            # runtime 传入的是“稳定前缀”的签名，而不是整段 prompt 的签名。
+            # 这样缓存复用针对的是稳定段，不会因为动态 history 每轮变化而失效。
+            if self.supports_prompt_cache and prompt_cache_key:
+                payload["prompt_cache_key"] = prompt_cache_key
+            if self.supports_prompt_cache and prompt_cache_retention:
+                payload["prompt_cache_retention"] = prompt_cache_retention
+            endpoint = self.base_url + "/responses"
 
         headers = {
             "Content-Type": "application/json",
@@ -290,7 +332,7 @@ class OpenAICompatibleModelClient:
             headers["Authorization"] = f"Bearer {self.api_key}"
 
         request = urllib.request.Request(
-            self.base_url + "/responses",
+            endpoint,
             data=json.dumps(payload).encode("utf-8"),
             headers=headers,
             method="POST",
@@ -380,13 +422,14 @@ def _extract_anthropic_metadata(data):
 
 
 class AnthropicCompatibleModelClient:
-    def __init__(self, model, base_url, api_key, temperature, timeout, thinking=None):
+    def __init__(self, model, base_url, api_key, temperature, timeout, thinking=None, reasoning_effort=None):
         self.model = model
         self.base_url = _normalize_versioned_base_url(base_url)
         self.api_key = api_key
         self.temperature = temperature
         self.timeout = timeout
         self.thinking = dict(thinking) if thinking else None
+        self.reasoning_effort = _normalize_reasoning_effort(reasoning_effort)
         self.supports_prompt_cache = False
         self.last_completion_metadata = {}
 
@@ -395,6 +438,14 @@ class AnthropicCompatibleModelClient:
         # 这里只是显式丢弃，因为当前 Anthropic-compatible 路径没有接缓存复用。
         del prompt_cache_key, prompt_cache_retention
         self.last_completion_metadata = {}
+        budget = ANTHROPIC_EFFORT_BUDGETS.get(self.reasoning_effort) if self.reasoning_effort else None
+        effective_max_tokens = max_new_tokens
+        effective_thinking = dict(self.thinking) if self.thinking is not None else None
+        if budget is not None:
+            effective_thinking = {"type": "enabled", "budget_tokens": budget}
+            if effective_max_tokens <= budget:
+                effective_max_tokens = budget + max(512, max_new_tokens)
+
         payload = {
             "model": self.model,
             "messages": [
@@ -408,13 +459,13 @@ class AnthropicCompatibleModelClient:
                     ],
                 }
             ],
-            "max_tokens": max_new_tokens,
+            "max_tokens": effective_max_tokens,
             "stream": False,
         }
-        if self.temperature is not None:
+        if self.temperature is not None and budget is None:
             payload["temperature"] = self.temperature
-        if self.thinking is not None:
-            payload["thinking"] = dict(self.thinking)
+        if effective_thinking is not None:
+            payload["thinking"] = effective_thinking
 
         headers = {
             "Content-Type": "application/json",

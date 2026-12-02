@@ -1,5 +1,5 @@
 import { GitHubAuthService } from '../github/auth.js'
-import { Models, type StoredModel } from '../models/models.js'
+import { Models, type ModelReasoningEffort, type StoredModel } from '../models/models.js'
 import { ConflictException, Injectable, Optional } from '@nestjs/common'
 import { execFile, spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { homedir } from 'node:os'
@@ -15,15 +15,20 @@ export function defaultPython(root: string, platform: NodeJS.Platform) {
   return platform === 'win32' ? win32.join(root, '.venv', 'Scripts', 'python.exe') : posix.join(root, '.venv', 'bin', 'python')
 }
 
-export function modelLaunchConfig(profile: StoredModel) {
+export function modelLaunchConfig(profile: StoredModel, reasoningEffort?: ModelReasoningEffort) {
   const argv = ['--provider', profile.provider, '--model', profile.model]
   if (profile.provider === 'ollama') argv.push('--host', profile.baseUrl)
   else argv.push('--base-url', profile.baseUrl)
 
+  const effectiveEffort = reasoningEffort ?? profile.defaultEffort
+  if (effectiveEffort) argv.push('--reasoning-effort', effectiveEffort)
+
   const env: NodeJS.ProcessEnv = { PUFFIN_PROVIDER: profile.provider }
+  if (effectiveEffort) env.PUFFIN_REASONING_EFFORT = effectiveEffort
   if (profile.provider === 'openai') {
     env.PUFFIN_OPENAI_MODEL = profile.model
     env.PUFFIN_OPENAI_API_BASE = profile.baseUrl
+    if (profile.protocol === 'chat' || profile.protocol === 'responses') env.PUFFIN_OPENAI_PROTOCOL = profile.protocol
     if (profile.apiKey) env.PUFFIN_OPENAI_API_KEY = profile.apiKey
   } else if (profile.provider === 'anthropic') {
     env.PUFFIN_ANTHROPIC_MODEL = profile.model
@@ -35,6 +40,17 @@ export function modelLaunchConfig(profile: StoredModel) {
     env.PUFFIN_DEEPSEEK_PROTOCOL = profile.protocol ?? 'messages'
     if (profile.apiKey) env.PUFFIN_DEEPSEEK_API_KEY = profile.apiKey
   }
+  return { argv, env }
+}
+
+export function refereeLaunchConfig(profile: StoredModel) {
+  const argv = ['--referee-provider', profile.provider, '--referee-model', profile.model]
+  if (profile.provider === 'ollama') argv.push('--referee-host', profile.baseUrl)
+  else argv.push('--referee-base-url', profile.baseUrl)
+
+  const env: NodeJS.ProcessEnv = {}
+  if (profile.apiKey) env.PUFFIN_REFEREE_API_KEY = profile.apiKey
+  if (profile.provider === 'deepseek') env.PUFFIN_REFEREE_PROTOCOL = profile.protocol ?? 'messages'
   return { argv, env }
 }
 
@@ -59,6 +75,9 @@ export class Runner {
       argv.push('--issue', String(issue))
     }
     if(project.phases)argv.push('--phases')
+    if(project.phases && input.testLock)argv.push('--test-lock',input.testLock)
+    if(project.phases && input.blindReview)argv.push('--blind-review',input.blindReview)
+    if(project.phases && input.planWithReferee)argv.push('--plan-with-referee')
     if(project.team)argv.push('--team',String(project.team))
     if (project.url !== undefined) argv.push('--repo', project.url, '--approval', input.approvalMode)
     else argv.push('--worktree', '--approval', input.approvalMode, '--cwd', project.path)
@@ -66,8 +85,19 @@ export class Runner {
     else if (project.url && project.defaultBranch) argv.push('--base', project.defaultBranch)
     if (project.url && input.publish) argv.push('--publish')
     const selected = this.selectModel(project, input.modelId)
-    const modelCfg = selected ? modelLaunchConfig(selected) : undefined
-    return this.launch([...argv, ...(project.runnerArgs ?? []), ...(modelCfg?.argv ?? []), '--', input.task], project, modelCfg?.env)
+    const modelCfg = selected ? modelLaunchConfig(selected, input.reasoningEffort) : undefined
+    const standaloneEffortArgv = !modelCfg && input.reasoningEffort ? ['--reasoning-effort', input.reasoningEffort] : []
+    const standaloneEffortEnv = !modelCfg && input.reasoningEffort ? { PUFFIN_REASONING_EFFORT: input.reasoningEffort } : undefined
+    const referee = project.phases && input.refereeModelId ? this.models?.resolve(input.refereeModelId) : undefined
+    const refCfg = referee ? refereeLaunchConfig(referee) : undefined
+    const mergedEnv = (modelCfg?.env || refCfg?.env || standaloneEffortEnv)
+      ? { ...modelCfg?.env, ...standaloneEffortEnv, ...refCfg?.env }
+      : undefined
+    return this.launch(
+      [...argv, ...(project.runnerArgs ?? []), ...(modelCfg?.argv ?? []), ...standaloneEffortArgv, ...(refCfg?.argv ?? []), '--', input.task],
+      project,
+      mergedEnv,
+    )
   }
   followUp(project: Project, id: string, input: FollowInput, modelId?: string) {
     const argv = ['-m', 'puffin', '--json', '--follow-up', id, '--approval', input.approvalMode]
@@ -112,9 +142,11 @@ export class Runner {
     if (extraEnv) {
       const modelKeys = new Set([
         'PUFFIN_PROVIDER',
-        'PUFFIN_OPENAI_MODEL', 'OPENAI_MODEL', 'PUFFIN_OPENAI_API_BASE', 'OPENAI_API_BASE',
+        'PUFFIN_REASONING_EFFORT',
+        'PUFFIN_OPENAI_MODEL', 'OPENAI_MODEL', 'PUFFIN_OPENAI_API_BASE', 'OPENAI_API_BASE', 'PUFFIN_OPENAI_PROTOCOL',
         'PUFFIN_ANTHROPIC_MODEL', 'ANTHROPIC_MODEL', 'PUFFIN_ANTHROPIC_API_BASE', 'ANTHROPIC_API_BASE',
         'PUFFIN_DEEPSEEK_MODEL', 'DEEPSEEK_MODEL', 'PUFFIN_DEEPSEEK_API_BASE', 'DEEPSEEK_API_BASE', 'PUFFIN_DEEPSEEK_PROTOCOL',
+        'PUFFIN_REFEREE_API_KEY', 'PUFFIN_REFEREE_PROTOCOL',
       ])
       for (const name of Object.keys(env)) if (modelKeys.has(name.toUpperCase())) delete env[name]
       Object.assign(env, extraEnv)

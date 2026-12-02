@@ -1,15 +1,16 @@
 <div align="center">
   <img src="desktop/assets/puffin.png" width="84" height="84" alt="Puffin Logo" />
   <h1>Puffin</h1>
-  <p><strong>本机优先、GitHub/GitLab 原生的多仓库工程代理工作台</strong></p>
+  <p><strong>本地多模型自由混排 · 零信任反作弊审计的 AI 工程代理工作台</strong></p>
   <p>
-    Python 3.10+ 零第三方依赖执行引擎 · NestJS 本地网关 · React 19 控制台 · Electron 桌面端
+    Python 3.10+ 零第三方依赖执行引擎 · NestJS 本地网关 · React 19 审阅控制台 · Electron 桌面端
   </p>
   <p>
+    <a href="#界面预览">界面预览</a> ·
+    <a href="#为什么不是另一个-codex--claude-code">差异化定位</a> ·
     <a href="#核心能力">核心能力</a> ·
     <a href="#快速开始">快速开始</a> ·
     <a href="#连接-github-与模型配置">连接 GitHub 与模型</a> ·
-    <a href="#系统架构与运行流程">系统架构</a> ·
     <a href="#命令行与安全沙箱">CLI 与安全沙箱</a> ·
     <a href="#测试与评测记录">测试与评测</a>
   </p>
@@ -17,44 +18,68 @@
 
 ---
 
-**Puffin（海鹦）** 是一套运行在你自己机器上的 AI 工程代理工作台：它把仓库任务从需求或 Issue 出发，经由 **仓库画像 → 结构化计划与人工审批 → 独立 Git Worktree 执行 / 多代理并行团队 → 测试验证与有限轮自愈 → PR 风险门禁与草稿发布** 全链路可控地推进到草稿 PR / MR。
+**Puffin（海鹦）** 是一套运行在你自己机器上的 **多模型调度与零信任工程审计台**：它把研发任务从需求或 Issue 出发，经由 **确定性仓库画像 → 结构化计划与人工审批 → 独立 Git Worktree / 多代理并行执行 → 冻结基线测试锁与「红→绿」反作弊证明 → PR 风险门禁与草稿发布** 全链路透明地推进到草稿 PR / MR。
 
-与黑盒云端托管代理不同，Puffin 坚持 **Local-First（本机优先）** 与 **Human-in-the-Loop（人工可控）**：
+## 界面预览
 
-- **不污染工作区**：每次运行都在独立的 Git worktree 中进行，验证失败或未获批准时改动留在本地。
-- **零云端数据托管**：网关仅监听 `127.0.0.1` 回环地址，代码、会话、凭据与记忆完全保存在本机 `~/.puffin`。
-- **端到端研发闭环**：不止“写一次代码”，还内置了多仓库舰队巡检、GitHub Issue/PR 实时雷达、Actions CI 失败自愈、跨仓批量派发、代码影响面拓扑审阅与工程周报生成。
+<p align="center">
+  <img src="assets/screenshots/preview-home.png" alt="Puffin 工作台首页与多模型思考强度选择器" width="100%" />
+  <br />
+  <sub><b>极简全宽工作台 & 思考强度选择器</b>：本地多仓会话管理、支持多厂商协议与中转测速、双层级弹性思考强度调节</sub>
+</p>
+
+<p align="center">
+  <img src="assets/screenshots/preview-review.png" alt="Puffin 四阶段执行线程、影响面拓扑图与高密度 Diff 审阅面板" width="100%" />
+  <br />
+  <sub><b>可控执行线程 & 高密度审阅面板</b>：四阶段留痕与防误推门禁、改动影响面拓扑图（Blast Radius）及语法高亮 Diff 审阅</sub>
+</p>
+
+## 为什么不是另一个 Codex / Claude Code？
+
+大厂官方编码工具受限于云端托管架构与自家模型商业绑定，而 Puffin 专门解决它们**不愿做或进不去**的工程盲区：
+
+| 维度 | 云端托管 Agent（如 Codex） | 单会话终端 CLI（如 Claude Code） | **Puffin（本地多模型审计工作台）** |
+| --- | --- | --- | --- |
+| **代码与环境主权** | 源码必须授权上云，无法直连本机内网 / VPN / 私有环境 | 运行在本机，但开多仓多分支易陷入“终端标签页地狱” | **100% 本机回环（`127.0.0.1`）** + 可视化多仓 Worktree 控制中心，直连自建 GitLab 与本地环境 |
+| **模型与成本中立** | 强绑定单一厂商订阅与 API | 围绕单一官方旗舰模型设计 | **完全中立自由混排**：原生兼容 DeepSeek、OpenAI、Anthropic、第三方中转站与离线 Ollama |
+| **反作弊与可信度** | 侧重自动跑绿，难以防范模型偷改断言“刷绿灯” | 依赖开发者逐行人工盯终端 | **默认“不信任 AI”**：内置**冻结基线测试锁**与**源码回退「红→绿」双跑证明**，严抓删改断言与永真假测试 |
 
 ---
 
 ## 核心能力
 
-### 1. 四阶段可控执行引擎与多代理 Team 并行
-- **阶段化推进**：自动读取仓库画像（语言、包管理、测试命令、文档结构）与项目/用户 Skills，先输出结构化计划并停下来等你审批，再执行修改、运行测试与有限轮修复，最后检查测试与文档同步证据。
-- **多代理分批并行（Team Mode）**：支持 `--team 2|3|4`，按依赖拓扑将任务拆分为独立子运行与独立子 worktree 并行推进，最终由父运行统一汇集与校验。
+### 1. 四阶段可控执行与多代理 Team 并行
+- **阶段化推进**：确定性采集仓库画像（语言、包管理、测试命令、文档结构）与项目/用户 Skills，先输出结构化计划并等待审批，再进入独立 Git worktree 执行与有限轮测试自愈。
+- **多代理分批并行（Team Mode）**：支持 `--team 2|3|4`，按依赖拓扑拆分为独立子运行与独立子 worktree 并行推进，最终由父运行统一汇集与校验。
 - **预算与断点续跑**：内置步数上限（默认 120 步）与 Token 预算控制（默认 400,000），中断后可通过 `--resume RUN_ID` 从检查点安全恢复。
 
-### 2. 多项目舰队中心（Fleet Hub）与工程工作台
+### 2. 实验性硬核能力（Experimental Labs · 默认内置、默认关闭）
+为了保持默认主流程轻量且零额外 Token/时间开销，Puffin 将三项高阶差异化能力作为**内置实验特性**提供——**随软件默认安装、出厂默认关闭**，可在 **「设置 → 实验性功能」** 或通过 CLI 参数按需独立开启：
+- **防偷改测试（冻结基线测试锁与「红→绿」反作弊证明，`--test-lock audit|strict`）**：临时挂载 `base_sha` 原始测试回放以抓获模型偷改存量断言；并对非测试源码做回退变异双跑，要求新增测试在旧代码上必红（失败）、新代码上必绿（通过），严防永真假测试刷绿灯。
+- **独立模型审代码（阶段异构混排与「红军盲审官」，`--blind-review audit|strict` / `--plan-with-referee`）**：支持将廉价高吞吐编码模型（如 DeepSeek / Ollama）与强推理裁判模型（如 Claude / GPT）混排——剥离编码模型的思考辩解上下文，只将「原始需求 + Git Diff + 测试客观统计」交给独立红军模型挑刺。
+- **双模型对比（Worktree 赛马竞技场）**：开启后解锁侧栏 **「双模型对比」** 视图，针对同一需求并行切出两路独立 Git Worktree（不同模型或不同实施策略），双栏实时对比 Diff 行数、验证结论、耗时与 Token 消耗，一键采纳优胜方案并自动取消对侧运行。
+
+### 3. 多项目舰队中心（Fleet Hub）与工程工作台
 - **舰队健康矩阵**：一屏巡检所有纳管仓库的 CI 状态、活跃 Issue/PR 与近期交付健康度，支持星标置顶、自定义分组与侧栏实时同步筛选。
 - **跨仓批量编排（Batch Campaign）**：面向多个仓库一键下发批量改造任务，集中跟踪每个仓库的推进与审批状态。
 - **Worktree 磁盘管家**：扫描本机所有运行残留的 Git worktree 与磁盘占用，一键安全归档回收。
 - **发版说明与工程周报**：基于近期已交付运行自动汇总变更清单，生成结构化 Release Notes 与团队周报。
 
-### 3. GitHub / GitLab 原生协同闭环
+### 4. GitHub / GitLab 原生协同闭环
 - **Issue / PR 实时雷达（Repo Radar）**：直接拉取仓库未闭 Issue 与 PR，支持一键认领并预填任务上下文。
 - **CI 失败自愈（CI Doctor）**：拉取 GitHub Actions 失败日志定位根因，一键触发针对性修复回合。
 - **PR 评审跟进与事件触发**：支持仓库评论触发 `/puffin ...`，评审跟进回合复用原 PR 分支并校验快进关系；推送前提供 **对抗式 PR 风险门禁（Pre-PR Risk Gate）** 扫描高风险变更。
 - **仓库记忆与 Skills 工作台**：在仓库详情页直接查看与维护项目记忆和 `~/.puffin/skills` 技能定义。
 
-### 4. 高密度工程审阅器与全站导航体验
+### 5. 高密度工程审阅器与全站导航体验
 - **代码审阅面板**：支持 Split / Unified Diff 视图、语法高亮、行内批注返工、左右拖拽调节面板宽度，以及可视化 **变更影响面拓扑图（Blast Radius Graph）**。
 - **本地 IDE / 终端接力**：随时在 VS Code 或本机终端直接打开当前运行对应的 worktree 接管微调。
 - **命令面板与多级导航**：全局 `Ctrl+K` 命令面板快速跳转与执行操作；顶部提供 `< 返回` / `>` 前进、层级面包屑与设置一键退出，支持 `Alt+←` / `Alt+→` 及 Electron 鼠标侧键导航。
 - **工程观测与流程编排**：观测大盘按运行统计交付率、Token 消耗与失败分类；流程页支持本机声明式串行 Workflow 与持久化人工审批节点。
 
-### 5. 原生桌面端与可视化多模型管理
-- **Electron 桌面端**：内置托管本机 Gateway、自动开启本机登录态持久化并记住窗口位置与尺寸，支持无黑框一键启动。
-- **多模型与中转站配置**：支持 DeepSeek、OpenAI 兼容（Responses）、Anthropic 兼容（Messages）与本机 Ollama；可在 **设置 → 模型配置** 中可视化添加多个官方或第三方中转配置并随时切换默认模型，也支持通过环境变量覆盖。
+### 6. 原生桌面端与多模型中立配置
+- **Electron 桌面端**：采用一体化无边框标题栏、内置托管本机 Gateway、自动开启本机登录态持久化并记住窗口位置与尺寸，支持无黑框一键启动。
+- **多模型、中转测速与思考强度调节**：支持 DeepSeek、OpenAI（Chat Completions / Responses）、Anthropic（Messages）与本机 Ollama；可在 **设置 → 模型配置** 中通过「第三方模型提供商 / 自定义模型 API」一键配置、执行 `⚡ 管理与测速`（延迟展示 + 失败自动弹出脱敏报错日志）与拉取可用模型目录，并在任务输入框中按模型档位自由调节思考强度（Reasoning Effort）。
 
 ---
 
@@ -192,6 +217,12 @@ Puffin 支持两种配置方式（Web 配置中心优先，环境变量可作为
 ```sh
 # 在独立 Git worktree 中运行四阶段任务并开启审批门禁
 python -m puffin --worktree --cwd . --phases --approval ask -- "修复失败的测试并补充边界用例"
+
+# 开启实验性严格零信任测试锁（检测到偷改存量断言或永真假测试时直接阻断远程 PR 发布）
+python -m puffin --repo https://github.com/owner/repo --phases --test-lock strict --approval auto --publish -- "修复边界条件并补充回归单测"
+
+# 开启实验性异构混排 + 红军盲审（DeepSeek 负责编码，Claude 负责 Plan 规划与独立 Diff 盲审）
+python -m puffin --worktree --cwd . --phases --provider deepseek --blind-review strict --referee-provider anthropic --referee-model claude-sonnet-4-6 --plan-with-referee -- "重构鉴权中间件并补全异常测试"
 
 # 开启多代理 Team 并行（最多 3 路子任务）
 python -m puffin --worktree --cwd . --phases --team 3 -- "重构分页接口并同步更新 API 文档"

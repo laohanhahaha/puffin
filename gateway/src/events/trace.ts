@@ -61,6 +61,26 @@ export function appendStep(run: Run, e: TraceEvent): boolean {
     case 'subtask_started': step.title=`开始子任务：${e.title ?? e.subtask_id}`;break
     case 'subtask_finished': step.title=`完成子任务：${e.subtask_id}`;step.detail=e.changed_files?.join('\n');break
     case 'verify_round': step.title=`验证第 ${e.n} 轮：退出码 ${e.exitCode}`;step.status=e.exitCode===0?'ok':'error';break
+    case 'test_lock_checked': {
+      const label = e.verdict === 'verified'
+        ? '红→绿变异证明通过'
+        : e.verdict === 'blocked'
+          ? '严格拦截（阻断远程发布）'
+          : e.verdict === 'warning'
+            ? '发现疑似刷绿灯信号'
+            : '存量基线完整'
+      step.title = `零信任测试锁：${label}`
+      step.detail = e.violations?.length ? e.violations.join('\n') : `基线锁 ${e.baselineStatus ?? 'untouched'} · 红绿检验 ${e.redGreenStatus ?? 'skipped'}`
+      step.status = e.verdict === 'blocked' || e.verdict === 'warning' ? 'error' : 'ok'
+      break
+    }
+    case 'blind_review_finished': {
+      const tag = e.verdict === 'approve' ? '盲审通过' : e.verdict === 'reject' ? (e.blocked ? '驳回并拦截发布' : '发现高危问题') : '存在关注项'
+      step.title = `异构红军盲审（${e.model ?? '裁判'}）：${tag}`
+      step.detail = e.summary ?? `健康分 ${e.score ?? '-'} · 发现 ${e.findingCount ?? 0} 项`
+      step.status = e.verdict === 'reject' || e.blocked ? 'error' : 'ok'
+      break
+    }
     case 'branch_pushed': step.title = `推送 ${e.branch} 到 ${run.repoId}`; break
     case 'pr_created': step.title = `已开草稿 ${e.provider==='gitlab'?'MR !':'PR #'}${e.pr_number}`; break
     case 'publish_failed': step.title = `发布失败：${e.stage} ${e.error}`; step.status = 'error'; break

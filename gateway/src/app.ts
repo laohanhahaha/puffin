@@ -2,6 +2,8 @@ import { GitHubApi } from './github/api.js'
 import { GitHubRadar } from './github/radar.js'
 import { GitHubRepos } from './github/repos.js'
 import { GitHubAuthService } from './github/auth.js'
+import { ArenaApi } from './arena/api.js'
+import { ArenaService } from './arena/arena.js'
 import { FleetApi } from './fleet/api.js'
 import { FleetService } from './fleet/fleet.js'
 import { StudioApi } from './studio/api.js'
@@ -50,5 +52,5 @@ export class Api {
     return { ok: true }
   }
 }
-@Module({ controllers: [GitHubApi, FleetApi, StudioApi, ModelsApi, PluginsApi, Api, Events, ApprovalApi, MetricsApi, WorkflowApi], providers: [GitHubAuthService, GitHubRepos, GitHubRadar, FleetService, StudioService, Models, PluginsService, Projects, Runner, Runs, LocalOpener, Approvals, Triggers, Workflows] })
+@Module({ controllers: [GitHubApi, ArenaApi, FleetApi, StudioApi, ModelsApi, PluginsApi, Api, Events, ApprovalApi, MetricsApi, WorkflowApi], providers: [GitHubAuthService, GitHubRepos, GitHubRadar, ArenaService, FleetService, StudioService, Models, PluginsService, Projects, Runner, Runs, LocalOpener, Approvals, Triggers, Workflows] })
 export class GatewayModule {}

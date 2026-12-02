@@ -1,6 +1,37 @@
 import { fitSvgLabel } from '../svgText'
 import type { ChangedFile, Run } from '../types'
 
+const SYMBOL_DECL = /(?:^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)|^\s*class\s+([A-Za-z_]\w*)|^\s*(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)|^\s*export\s+(?:const|let|interface|type|class)\s+([A-Za-z_$][\w$]*)|^\s*func\s+(?:\([^)]+\)\s*)?([A-Za-z_]\w*))/
+
+function extractModifiedSymbols(coreFiles: ChangedFile[], verifyFiles: ChangedFile[]) {
+  const symbols = new Map<string, string>()
+  for (const file of coreFiles) {
+    for (const hunk of file.hunks) {
+      for (const line of hunk.lines) {
+        if (line.kind === ' ') continue
+        const m = line.text.match(SYMBOL_DECL)
+        const sym = m ? (m[1] || m[2] || m[3] || m[4] || m[5]) : undefined
+        if (sym && !sym.startsWith('_') && sym.length >= 3 && !symbols.has(sym)) {
+          symbols.set(sym, file.path)
+        }
+      }
+    }
+  }
+  const testCorpus = verifyFiles
+    .filter((f) => f.isTest)
+    .flatMap((f) => f.hunks.flatMap((h) => h.lines.map((l) => l.text)))
+    .join('\n')
+
+  const covered: { name: string; file: string }[] = []
+  const uncovered: { name: string; file: string }[] = []
+  for (const [name, file] of symbols) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    if (new RegExp(`\\b${escaped}\\b`).test(testCorpus)) covered.push({ name, file })
+    else uncovered.push({ name, file })
+  }
+  return { covered, uncovered }
+}
+
 interface GraphNode {
   id: string
   label: string
@@ -246,6 +277,39 @@ export function BlastRadiusGraph({
           })}
         </svg>
       </div>
+      {(() => {
+        const sym = extractModifiedSymbols(coreFiles, verifyFiles)
+        if (sym.covered.length === 0 && sym.uncovered.length === 0) return null
+        return (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, padding: '8px 10px 2px', borderTop: '1px solid var(--line)', fontSize: 11.5 }}>
+            <span style={{ color: 'var(--text-3)' }}>改动函数覆盖：</span>
+            {sym.covered.slice(0, 6).map((s) => (
+              <button
+                key={`c-${s.name}`}
+                type="button"
+                className="br-chip"
+                data-tone="good"
+                title={`${s.file} · 已在测试变更中引用`}
+                onClick={() => onSelectFile(s.file)}
+              >
+                ✓ {s.name}()
+              </button>
+            ))}
+            {sym.uncovered.slice(0, 6).map((s) => (
+              <button
+                key={`u-${s.name}`}
+                type="button"
+                className="br-chip"
+                data-tone="warn"
+                title={`${s.file} · 本次测试改动中未引用该函数`}
+                onClick={() => onSelectFile(s.file)}
+              >
+                ! {s.name}() 未见测试
+              </button>
+            ))}
+          </div>
+        )
+      })()}
     </section>
   )
 }

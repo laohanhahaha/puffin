@@ -74,6 +74,38 @@ test('live verification keeps unknown counts separate from a known zero', () => 
   assert.equal(run.steps[0].phase,'verify')
 })
 
+test('testLock validates, forwards --test-lock to phased runner, and maps trace step', t => {
+  for (const mode of ['audit', 'strict', 'off'] as const) validate({ ...input, testLock: mode })
+  assert.throws(() => validate({ ...input, testLock: 'invalid' as 'audit' }), /测试锁/)
+
+  const file = join(testDirectory(t, 'p1v-lock-'), 'projects.json')
+  process.env.PUFFIN_PROJECTS = file
+  process.env.PUFFIN_REPO_ALLOWLIST = input.repoId
+  writeFileSync(file, JSON.stringify([{ ...source, phases: true }]))
+  const project = new Projects().require(input.repoId)
+  const runner = new Runner()
+  let argv: string[] = []
+  runner.launch = args => { argv = args; throw Error('captured') }
+  assert.throws(() => runner.start(project, { ...input, testLock: 'strict' }), /captured/)
+  const flagIdx = argv.indexOf('--test-lock')
+  assert.ok(flagIdx > 0 && flagIdx < argv.indexOf('--'))
+  assert.equal(argv[flagIdx + 1], 'strict')
+
+  const run = newRun({ ...input, testLock: 'strict' }, 'main', 6)
+  run.phased = true
+  appendStep(run, {
+    event: 'test_lock_checked',
+    created_at: '2026-11-20T00:00:01Z',
+    phase: 'verify',
+    mode: 'strict',
+    verdict: 'blocked',
+    blocked: true,
+    violations: ['存量基线测试回放失败'],
+  })
+  assert.equal(run.steps.at(-1)?.status, 'error')
+  assert.match(run.steps.at(-1)?.title ?? '', /零信任测试锁.*严格拦截/)
+})
+
 test('budget exhaustion retains the resume command; commit errors take precedence', () => {
   const run = newRun(input,'main',6)
   run.id = 'run_sample'

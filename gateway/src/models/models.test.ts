@@ -1,6 +1,7 @@
 import 'reflect-metadata'
 import assert from 'node:assert/strict'
 import { existsSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { listen } from '../main.js'
@@ -147,4 +148,90 @@ test('modelLaunchConfig maps relay endpoints to CLI flags and keeps API keys in 
   })
   assert.deepEqual(ollama.argv, ['--provider', 'ollama', '--model', 'qwen3.5:4b', '--host', 'http://127.0.0.1:11434'])
   assert.equal(ollama.env.PUFFIN_PROVIDER, 'ollama')
+
+  const chatWithEffort = modelLaunchConfig(
+    {
+      id: 'mdl_3',
+      providerId: 'acme-gateway',
+      name: '中转 Chat',
+      provider: 'openai',
+      protocol: 'chat',
+      effortPreset: 'low-xhigh',
+      defaultEffort: 'medium',
+      baseUrl: 'https://gateway.example/v1',
+      model: 'gpt-5.4',
+      apiKey: key,
+      updatedAt: 3,
+    },
+    'high',
+  )
+  assert.deepEqual(chatWithEffort.argv, [
+    '--provider',
+    'openai',
+    '--model',
+    'gpt-5.4',
+    '--base-url',
+    'https://gateway.example/v1',
+    '--reasoning-effort',
+    'high',
+  ])
+  assert.equal(chatWithEffort.env.PUFFIN_OPENAI_PROTOCOL, 'chat')
+  assert.equal(chatWithEffort.env.PUFFIN_REASONING_EFFORT, 'high')
+})
+
+test('models probe measures latency, discovers model IDs, and returns redacted error logs on failure', async (t) => {
+  const home = testDirectory(t, 'puffin-probe-')
+  const savedHome = process.env.PUFFIN_HOME
+  process.env.PUFFIN_HOME = home
+  t.after(() => {
+    if (savedHome === undefined) delete process.env.PUFFIN_HOME
+    else process.env.PUFFIN_HOME = savedHome
+  })
+
+  const secret = 'sk-probe-secret-1234567890'
+  const upstream = createServer((req, res) => {
+    if (req.url === '/ok/v1/models') {
+      res.writeHead(200, { 'Content-Type': 'application/json' })
+      res.end(JSON.stringify({ data: [{ id: 'gpt-5.4' }, { id: 'o4-mini' }] }))
+      return
+    }
+    res.writeHead(401, { 'Content-Type': 'application/json' })
+    res.end(JSON.stringify({ error: { message: `Invalid key ${secret}` } }))
+  })
+  await new Promise<void>((resolve) => upstream.listen(0, '127.0.0.1', () => resolve()))
+  t.after(() => new Promise<void>((resolve) => upstream.close(() => resolve())))
+  const upAddr = upstream.address()
+  assert.ok(upAddr && typeof upAddr !== 'string')
+
+  const app = await listen(0)
+  t.after(() => app.close())
+  const addr = app.getHttpServer().address()
+  assert.ok(addr && typeof addr !== 'string')
+  const probeUrl = `http://127.0.0.1:${addr.port}/api/models/probe`
+  const headers = { 'Content-Type': 'application/json', 'X-Puffin-Client': 'web' }
+
+  const okRes = await fetch(probeUrl, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ provider: 'openai', protocol: 'chat', baseUrl: `http://127.0.0.1:${upAddr.port}/ok/v1`, apiKey: secret }),
+  })
+  assert.equal(okRes.status, 201)
+  const okBody = (await okRes.json()) as { ok: boolean; status: number; latencyMs: number; models?: string[] }
+  assert.equal(okBody.ok, true)
+  assert.equal(okBody.status, 200)
+  assert.ok(okBody.latencyMs >= 1)
+  assert.deepEqual(okBody.models, ['gpt-5.4', 'o4-mini'])
+
+  const failRes = await fetch(probeUrl, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ provider: 'openai', baseUrl: `http://127.0.0.1:${upAddr.port}/fail/v1`, apiKey: secret }),
+  })
+  assert.equal(failRes.status, 201)
+  const failText = await failRes.text()
+  assert.equal(failText.includes(secret), false)
+  const failBody = JSON.parse(failText) as { ok: boolean; status: number; errorLog?: string }
+  assert.equal(failBody.ok, false)
+  assert.equal(failBody.status, 401)
+  assert.ok(failBody.errorLog?.includes('[REDACTED]'))
 })

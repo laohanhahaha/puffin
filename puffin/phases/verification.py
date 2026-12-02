@@ -77,11 +77,15 @@ def repair(run):
 def verify(run):
     verification = run.data['verification']
     run.phase.update(stepLimit=10 * verification['maxFixRounds'], tokenLimit=4096)
+    from .blind_review import run_blind_review
     from .config_guard import check_config
     from .sync import synchronize
+    from .test_lock import check_test_lock
 
     run.phase['stepLimit'] += 10 * run.settings.get('max_sync_rounds', 1)
     repair(run)
     synchronize(run)
+    check_test_lock(run)
+    run_blind_review(run)
     check_config(run)
     run.emit('verification_finished', verification=verification)

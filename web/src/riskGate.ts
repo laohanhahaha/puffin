@@ -69,6 +69,53 @@ export function analyzePrRisk(run: Run): RiskReport {
       suggestion: '人工复核被修改或删除的测试文件，确保没有通过删测试来换取通过。',
     })
   }
+  const lock = run.verification?.test_lock
+  if (lock?.baselineLock.status === 'tampered') {
+    const failedNames = lock.baselineLock.failing?.slice(0, 3).join('、')
+    push({
+      severity: 'high',
+      category: 'verify',
+      title: '旧测试复跑失败（可能偷改了原有测试断言）',
+      detail:
+        lock.baselineLock.detail +
+        (failedNames ? ` 失败用例：${failedNames}。` : ''),
+      file: lock.baselineLock.touchedFiles[0],
+      suggestion: '还原原有测试断言，改为修复业务代码本身让旧测试通过。',
+    })
+  } else if (lock && lock.baselineLock.tamperedAssertions.length > 0) {
+    push({
+      severity: 'medium',
+      category: 'verify',
+      title: `有 ${lock.baselineLock.tamperedAssertions.length} 处原有测试断言被删除或改写`,
+      detail: `被改动的断言：${lock.baselineLock.tamperedAssertions.slice(0, 2).join('；')}`,
+      file: lock.baselineLock.touchedFiles[0],
+      suggestion: '确认断言修改确实符合新需求，而不是为了凑测试通过。',
+    })
+  }
+  if (lock?.redGreen.status === 'tautological') {
+    push({
+      severity: lock.mode === 'strict' ? 'high' : 'medium',
+      category: 'verify',
+      title: '新增或修改的测试疑似「假测试」（改代码前也能通过）',
+      detail: lock.redGreen.detail || '把业务代码还原到改动前，这些测试依然能通过，说明它们并没有真正测到这次改动。',
+      file: files.find((f) => f.isTest)?.path,
+      suggestion: '补充在改代码前会报错、改完后才通过的有效断言。',
+    })
+  }
+  const blind = run.verification?.blind_review
+  if (blind?.status === 'completed') {
+    for (const item of blind.findings) {
+      push({
+        severity: item.severity,
+        category: 'contract',
+        title: `[独立审查 · ${blind.model || '审查模型'}] ${item.title}`,
+        detail: item.detail,
+        file: item.file,
+        line: item.line,
+        suggestion: item.suggestion,
+      })
+    }
+  }
   if (run.syncCheck?.tests === 'missing') {
     push({
       severity: 'high',

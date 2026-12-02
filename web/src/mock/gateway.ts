@@ -1,11 +1,16 @@
 import { createMockPluginsClient } from './plugins'
 import type {
   ApprovalMode,
+  ArenaClient,
+  ArenaContestantView,
+  ArenaSlot,
+  ArenaView,
   BatchCampaignInput,
   CampaignView,
   CiDiagnosisResponse,
   CiFailuresResponse,
   CiStatus,
+  CreateArenaInput,
   CreateRunInput,
   CreateRunResult,
   DurableTopicSlug,
@@ -16,6 +21,8 @@ import type {
   GatewayState,
   IssueDetail,
   ModelInput,
+  ModelPingResult,
+  ModelProbeInput,
   ModelProfile,
   ModelsClient,
   PhaseId,
@@ -91,9 +98,12 @@ export class MockGateway implements GatewayClient {
   private mockModels: ModelProfile[] = [
     {
       id: 'mdl_demo_ds',
+      providerId: 'deepseek-official',
       name: 'DeepSeek 官方',
       provider: 'deepseek',
       protocol: 'messages',
+      effortPreset: 'off-low-high',
+      defaultEffort: 'medium',
       model: 'deepseek-v4-pro',
       baseUrl: 'https://api.deepseek.com/anthropic',
       hasApiKey: true,
@@ -102,9 +112,28 @@ export class MockGateway implements GatewayClient {
       updatedAt: Date.now() - 3600_000,
     },
     {
+      id: 'mdl_demo_oai',
+      providerId: 'openai-relay',
+      name: 'OpenAI 中转',
+      provider: 'openai',
+      protocol: 'responses',
+      effortPreset: 'low-xhigh',
+      defaultEffort: 'high',
+      model: 'gpt-5.4',
+      baseUrl: 'https://relay.example.invalid/v1',
+      hasApiKey: true,
+      apiKeyHint: '****oai1',
+      isDefault: false,
+      updatedAt: Date.now() - 2400_000,
+    },
+    {
       id: 'mdl_demo_relay',
+      providerId: 'claude-relay',
       name: '中转 Claude',
       provider: 'anthropic',
+      protocol: 'messages',
+      effortPreset: 'off-xhigh',
+      defaultEffort: 'medium',
       model: 'claude-sonnet-4-6',
       baseUrl: 'https://relay.example.invalid/v1',
       hasApiKey: true,
@@ -129,11 +158,14 @@ export class MockGateway implements GatewayClient {
         ...this.mockModels,
         {
           id,
+          ...(input.providerId?.trim() && { providerId: input.providerId.trim().toLowerCase() }),
           name: input.name.trim(),
           provider: input.provider,
           model: input.model.trim(),
           baseUrl: input.baseUrl.trim().replace(/\/+$/, ''),
-          ...(input.provider === 'deepseek' && { protocol: input.protocol ?? 'messages' }),
+          ...(input.protocol && { protocol: input.protocol }),
+          ...(input.effortPreset && { effortPreset: input.effortPreset }),
+          ...(input.defaultEffort && { defaultEffort: input.defaultEffort }),
           hasApiKey: Boolean(key),
           ...(key && { apiKeyHint: key.length <= 8 ? '****' : `****${key.slice(-4)}` }),
           isDefault: Boolean(input.setDefault),
@@ -151,11 +183,14 @@ export class MockGateway implements GatewayClient {
         const apiKeyHint = !hasApiKey ? undefined : key ? (key.length <= 8 ? '****' : `****${key.slice(-4)}`) : m.apiKeyHint
         return {
           ...m,
+          providerId: input.providerId?.trim() ? input.providerId.trim().toLowerCase() : undefined,
           name: input.name.trim(),
           provider: input.provider,
           model: input.model.trim(),
           baseUrl: input.baseUrl.trim().replace(/\/+$/, ''),
-          protocol: input.provider === 'deepseek' ? (input.protocol ?? 'messages') : undefined,
+          protocol: input.protocol,
+          effortPreset: input.effortPreset,
+          defaultEffort: input.defaultEffort,
           hasApiKey,
           apiKeyHint,
           isDefault: input.setDefault ? true : m.isDefault,
@@ -171,6 +206,172 @@ export class MockGateway implements GatewayClient {
     setDefault: async (id?: string) => {
       this.mockModels = this.mockModels.map((m) => ({ ...m, isDefault: Boolean(id && m.id === id) }))
       return this.modelsResponse()
+    },
+    ping: async (id: string): Promise<ModelPingResult> => {
+      const m = this.mockModels.find((x) => x.id === id)
+      if (!m) throw new Error('找不到模型配置。')
+      return this.models.probe!({ id: m.id, provider: m.provider, protocol: m.protocol, baseUrl: m.baseUrl })
+    },
+    probe: async (input: ModelProbeInput): Promise<ModelPingResult> => {
+      const base = input.baseUrl.trim().replace(/\/+$/, '')
+      const endpoint = input.provider === 'ollama' ? `${base}/api/tags` : `${base.endsWith('/v1') ? base : `${base}/v1`}/models`
+      if (/fail|invalid-err|bad|offline/i.test(base)) {
+        return {
+          ...(input.id && { id: input.id }),
+          ok: false,
+          status: 401,
+          latencyMs: 284,
+          endpoint,
+          message: '鉴权失败（HTTP 401）',
+          errorLog: `Request: GET ${endpoint}\nStatus: HTTP 401 Unauthorized (284ms)\n\nResponse Body:\n{"error":{"message":"Invalid API key provided.","type":"invalid_request_error"}}`,
+        }
+      }
+      const latencyMs = input.provider === 'ollama' ? 18 : input.provider === 'deepseek' ? 126 : 168
+      const discovered =
+        input.provider === 'ollama'
+          ? ['qwen3.5:4b', 'qwen3.5:14b', 'deepseek-r1:8b']
+          : input.provider === 'anthropic'
+            ? ['claude-sonnet-4-6', 'claude-opus-4-6', 'claude-haiku-4-5']
+            : input.provider === 'deepseek'
+              ? ['deepseek-v4-pro', 'deepseek-v4.1-flash', 'deepseek-reasoner']
+              : ['gpt-5.4', 'gpt-5.4-mini', 'o4-mini', 'claude-sonnet-4-6']
+      return {
+        ...(input.id && { id: input.id }),
+        ok: true,
+        status: 200,
+        latencyMs,
+        endpoint,
+        message: `连接正常 · 发现 ${discovered.length} 个模型`,
+        models: discovered,
+      }
+    },
+  }
+
+  private mockArenas: Array<{
+    id: string
+    title: string
+    repoId: string
+    base?: string
+    task: string
+    approvalMode: ApprovalMode
+    testLock?: CreateArenaInput['testLock']
+    createdAt: number
+    winnerSlot?: ArenaSlot
+    decidedAt?: number
+    slots: [
+      { slot: 'A'; label: string; modelId?: string; modelName?: string; strategy?: string; runId?: string },
+      { slot: 'B'; label: string; modelId?: string; modelName?: string; strategy?: string; runId?: string },
+    ]
+  }> = []
+
+  private hydrateMockArena(rec: (typeof this.mockArenas)[number]): ArenaView {
+    const mapSlot = (s: (typeof rec.slots)[number]): ArenaContestantView => {
+      const run = s.runId ? this.state.runs.find((r) => r.id === s.runId) : undefined
+      const files = run?.changes?.changed_files ?? []
+      return {
+        slot: s.slot,
+        label: s.label,
+        modelId: s.modelId,
+        modelName: s.modelName,
+        strategy: s.strategy,
+        runId: s.runId,
+        status: run?.status,
+        verifyStatus: run?.verification?.status,
+        testLockVerdict: run?.verification?.test_lock?.verdict,
+        blindVerdict: run?.verification?.blind_review?.verdict,
+        filesChanged: files.length,
+        additions: files.reduce((n, f) => n + f.additions, 0),
+        deletions: files.reduce((n, f) => n + f.deletions, 0),
+        totalSteps: run ? run.phases.reduce((n, p) => n + p.steps, 0) : 0,
+        totalTokens: run ? run.phases.reduce((n, p) => n + p.tokens, 0) : 0,
+        durationMs: run ? Math.max(0, (run.finishedAt ?? Date.now()) - run.createdAt) : undefined,
+        branch: run?.changes?.branch,
+        worktreePath: run?.changes?.worktree_path,
+        prNumber: run?.changes?.pr_number,
+        prUrl: run?.changes?.pr_url,
+        pendingApprovals: run ? run.approvals.filter((a) => a.status === 'pending').length : 0,
+      }
+    }
+    return {
+      id: rec.id,
+      title: rec.title,
+      repoId: rec.repoId,
+      base: rec.base,
+      task: rec.task,
+      approvalMode: rec.approvalMode,
+      testLock: rec.testLock,
+      createdAt: rec.createdAt,
+      winnerSlot: rec.winnerSlot,
+      decidedAt: rec.decidedAt,
+      contestants: [mapSlot(rec.slots[0]), mapSlot(rec.slots[1])],
+    }
+  }
+
+  readonly arena: ArenaClient = {
+    list: async () => this.mockArenas.map((a) => this.hydrateMockArena(a)),
+    create: async (input: CreateArenaInput) => {
+      const modelNameFor = (id?: string) => (id ? this.mockModels.find((m) => m.id === id)?.name ?? id : '默认模型')
+      const [resA, resB] = await Promise.all([
+        this.create({
+          repoId: input.repoId,
+          base: input.base ?? 'main',
+          task: input.slotA.strategy ? `${input.task}\n\n【实施策略约束】\n${input.slotA.strategy}` : input.task,
+          approvalMode: input.approvalMode,
+          publish: false,
+          modelId: input.slotA.modelId,
+          testLock: input.testLock,
+        }),
+        this.create({
+          repoId: input.repoId,
+          base: input.base ?? 'main',
+          task: input.slotB.strategy ? `${input.task}\n\n【实施策略约束】\n${input.slotB.strategy}` : input.task,
+          approvalMode: input.approvalMode,
+          publish: false,
+          modelId: input.slotB.modelId,
+          testLock: input.testLock,
+        }),
+      ])
+      const rec: (typeof this.mockArenas)[number] = {
+        id: `arn_${Math.random().toString(16).slice(2, 10)}`,
+        title: input.title?.trim() || input.task.slice(0, 64),
+        repoId: input.repoId,
+        base: input.base,
+        task: input.task,
+        approvalMode: input.approvalMode,
+        testLock: input.testLock,
+        createdAt: Date.now(),
+        slots: [
+          {
+            slot: 'A',
+            label: input.slotA.label || '方案 A',
+            modelId: input.slotA.modelId,
+            modelName: modelNameFor(input.slotA.modelId),
+            strategy: input.slotA.strategy,
+            runId: resA.ok ? resA.id : undefined,
+          },
+          {
+            slot: 'B',
+            label: input.slotB.label || '方案 B',
+            modelId: input.slotB.modelId,
+            modelName: modelNameFor(input.slotB.modelId),
+            strategy: input.slotB.strategy,
+            runId: resB.ok ? resB.id : undefined,
+          },
+        ],
+      }
+      this.mockArenas = [rec, ...this.mockArenas]
+      return this.hydrateMockArena(rec)
+    },
+    selectWinner: async (id: string, winner: ArenaSlot, cancelOther = true) => {
+      const rec = this.mockArenas.find((a) => a.id === id)
+      if (!rec) throw new Error('找不到赛马记录。')
+      rec.winnerSlot = winner
+      rec.decidedAt = Date.now()
+      if (cancelOther) {
+        const loser = rec.slots.find((s) => s.slot !== winner)
+        if (loser?.runId) this.cancel(loser.runId)
+      }
+      return this.hydrateMockArena(rec)
     },
   }
 

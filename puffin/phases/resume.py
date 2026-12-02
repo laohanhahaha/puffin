@@ -28,6 +28,23 @@ def register(agent, args, provider):
         launch['issue'] = args.issue
     if getattr(args, 'sandbox', 'none') == 'docker':
         launch['sandbox'] = 'docker'
+    if getattr(args, 'test_lock', None):
+        launch['test_lock'] = args.test_lock
+    if getattr(args, 'blind_review', None):
+        launch['blind_review'] = args.blind_review
+    if getattr(args, 'plan_with_referee', False):
+        launch['plan_with_referee'] = True
+    for ref_opt in ('referee_provider', 'referee_model'):
+        if getattr(args, ref_opt, None):
+            launch[ref_opt] = getattr(args, ref_opt)
+    if getattr(args, 'referee_script', None):
+        launch['referee_script'] = str(Path(args.referee_script).resolve())
+    for ref_url in ('referee_host', 'referee_base_url'):
+        ref_val = getattr(args, ref_url, None)
+        if ref_val:
+            if agent.redact_text(ref_val) != ref_val:
+                raise ValueError('续跑配置不能包含敏感值')
+            launch[ref_url] = ref_val
     launch.update(provider=provider, script=str(Path(args.script).resolve()) if args.script else None)
     # Endpoints may contain credentials. Environment-based provider configuration is resolved again on resume.
     for field in ('host', 'base_url'):

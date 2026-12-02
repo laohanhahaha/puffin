@@ -54,7 +54,7 @@ export function useNow(ms = 1000) {
   return now
 }
 
-export type SettingsSection = 'appearance' | 'models' | 'tasks' | 'workspace' | 'gateway'
+export type SettingsSection = 'appearance' | 'labs' | 'models' | 'tasks' | 'workspace' | 'gateway'
 export type FleetTab = 'matrix' | 'batch' | 'worktrees' | 'release'
 export type PluginsTab = 'installed' | 'templates' | 'guide'
 
@@ -84,6 +84,7 @@ export function consumePendingDraft(expectedRepo?: string): PendingDraft | undef
 
 export type Route =
   | { view: 'fleet'; tab?: FleetTab }
+  | { view: 'arena'; id?: string }
   | { view: 'radar'; repo?: string }
   | { view: 'workflows'; id?: string }
   | { view: 'metrics' }
@@ -95,7 +96,7 @@ export type Route =
 
 export type RunTab = 'steps' | 'plan' | 'diff' | 'verify' | 'pr' | 'report'
 const TABS: RunTab[] = ['steps', 'plan', 'diff', 'verify', 'pr', 'report']
-const SECTIONS: SettingsSection[] = ['appearance', 'models', 'tasks', 'workspace', 'gateway']
+const SECTIONS: SettingsSection[] = ['appearance', 'labs', 'models', 'tasks', 'workspace', 'gateway']
 const FLEET_TABS: FleetTab[] = ['matrix', 'batch', 'worktrees', 'release']
 const PLUGIN_TABS: PluginsTab[] = ['installed', 'templates', 'guide']
 
@@ -105,6 +106,7 @@ function parse(hash: string): Route {
     const tab = FLEET_TABS.includes(parts[1] as FleetTab) ? (parts[1] as FleetTab) : 'matrix'
     return { view: 'fleet', tab }
   }
+  if (parts[0] === 'arena') return { view: 'arena', id: parts[1] }
   if (parts[0] === 'radar') return { view: 'radar', repo: parts[1] && parts[2] ? parts.slice(1).join('/') : undefined }
   if (parts[0] === 'workflows') return { view: 'workflows', id: parts[1] }
   if (parts[0] === 'metrics') return { view: 'metrics' }
@@ -124,6 +126,7 @@ function parse(hash: string): Route {
 
 export function href(r: Route) {
   if (r.view === 'fleet') return r.tab && r.tab !== 'matrix' ? `#/fleet/${r.tab}` : '#/fleet'
+  if (r.view === 'arena') return r.id ? `#/arena/${r.id}` : '#/arena'
   if (r.view === 'radar') return r.repo ? `#/radar/${r.repo}` : '#/radar'
   if (r.view === 'workflows') return r.id ? `#/workflows/${r.id}` : '#/workflows'
   if (r.view === 'metrics') return '#/metrics'
@@ -137,6 +140,9 @@ export function href(r: Route) {
 export function parentRoute(r: Route): Route | undefined {
   if (r.view === 'fleet') {
     return r.tab && r.tab !== 'matrix' ? { view: 'fleet', tab: 'matrix' } : { view: 'run', tab: 'steps' }
+  }
+  if (r.view === 'arena') {
+    return r.id ? { view: 'arena' } : { view: 'run', tab: 'steps' }
   }
   if (r.view === 'radar') {
     return r.repo ? { view: 'radar' } : { view: 'run', tab: 'steps' }

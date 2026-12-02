@@ -21,6 +21,7 @@ const PLUGIN_LABELS: Record<PluginsTab, string> = {
 
 const SETTINGS_LABELS: Record<SettingsSection, string> = {
   appearance: '外观与界面',
+  labs: '实验性功能',
   models: '模型配置',
   tasks: '任务与审批',
   workspace: '工作空间与同步',
@@ -43,6 +44,11 @@ function buildCrumbs(route: Route, run?: Run): Crumb[] {
     const tab = route.tab ?? 'matrix'
     if (tab === 'matrix') return [root, { label: '舰队' }]
     return [root, { label: '舰队', to: '#/fleet' }, { label: FLEET_LABELS[tab] }]
+  }
+
+  if (route.view === 'arena') {
+    if (route.id) return [root, { label: '双模型对比', to: '#/arena' }, { label: route.id }]
+    return [root, { label: '双模型对比' }]
   }
 
   if (route.view === 'radar') {

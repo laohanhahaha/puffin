@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { ArenaPage } from './components/ArenaPage'
 import { CommandPalette } from './components/CommandPalette'
 import { FleetPage } from './components/FleetPage'
 import { HomeWorkspace } from './components/HomeWorkspace'
@@ -66,10 +67,35 @@ export default function App() {
   const activeRepo = rawWorkspace && repos.some((r) => r.id === rawWorkspace) ? rawWorkspace : undefined
   const pendingCount = runs.reduce((n, r) => n + r.approvals.filter((a) => a.status === 'pending').length, 0)
   const seenApprovals = useRef<Set<string> | null>(null)
+  const sheenRaf = useRef<number>(0)
   const [sideWidth, setSideWidth] = useState<number>(() => loadSideWidth())
   const [reviewWidth, setReviewWidth] = useState<number>(() => loadReviewWidth(loadSideWidth()))
   const [resizing, setResizing] = useState<'side' | 'review' | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
+
+  useEffect(
+    () => () => {
+      if (sheenRaf.current) cancelAnimationFrame(sheenRaf.current)
+    },
+    [],
+  )
+
+  const handleSheenMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (resizing) return
+    const target = (e.target as HTMLElement | null)?.closest<HTMLElement>(
+      '.liquid-glass, .composer, .cmd-modal, .nt-examples button',
+    )
+    if (!target) return
+    const clientX = e.clientX
+    const clientY = e.clientY
+    if (sheenRaf.current) cancelAnimationFrame(sheenRaf.current)
+    sheenRaf.current = requestAnimationFrame(() => {
+      sheenRaf.current = 0
+      const rect = target.getBoundingClientRect()
+      target.style.setProperty('--mx', `${Math.round(clientX - rect.left)}px`)
+      target.style.setProperty('--my', `${Math.round(clientY - rect.top)}px`)
+    })
+  }
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -222,6 +248,9 @@ export default function App() {
   if (route.view === 'fleet') {
     body = <FleetPage tab={route.tab} />
     viewKey = `fleet:${route.tab ?? 'matrix'}`
+  } else if (route.view === 'arena') {
+    body = <ArenaPage id={route.id} />
+    viewKey = `arena:${route.id ?? 'latest'}`
   } else if (route.view === 'radar') {
     body = <RepoRadar repoId={route.repo ?? activeRepo} />
     viewKey = `radar:${route.repo ?? activeRepo ?? ''}`
@@ -258,8 +287,18 @@ export default function App() {
       className="app"
       data-review={review}
       data-resizing={resizing ?? undefined}
+      onPointerMove={handleSheenMove}
       style={{ '--side-w': `${sideWidth}px`, '--review-w': `${reviewWidth}px` } as CSSProperties}
     >
+      <svg className="optical-svg-defs" width="0" height="0" aria-hidden="true">
+        <defs>
+          <filter id="puffin-crystal-lens" x="-10%" y="-10%" width="120%" height="120%" colorInterpolationFilters="sRGB">
+            <feTurbulence type="fractalNoise" baseFrequency="0.012 0.018" numOctaves={2} seed={11} result="wave" />
+            <feGaussianBlur in="wave" stdDeviation={4} result="smoothWave" />
+            <feDisplacementMap in="SourceGraphic" in2="smoothWave" scale={5} xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        </defs>
+      </svg>
       <div className="side-wrap">
         <SessionList route={route} onOpenPalette={() => setPaletteOpen(true)} />
         <div

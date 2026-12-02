@@ -15,6 +15,7 @@ from pathlib import Path
 
 from .config import load_project_env, provider_env
 from .providers.clients import (
+    REASONING_EFFORT_CHOICES,
     AnthropicCompatibleModelClient,
     FakeModelClient,
     OllamaModelClient,
@@ -37,6 +38,7 @@ DEFAULT_SECRET_ENV_NAMES = (
     "DEEPSEEK_API_KEY",
     "PUFFIN_RIGHT_CODES_API_KEY",
     "RIGHT_CODES_API_KEY",
+    "PUFFIN_REFEREE_API_KEY",
     "PUFFIN_GITHUB_OAUTH_TOKEN",
 )
 
@@ -127,8 +129,20 @@ def _configured_secret_names(args):
     return sorted(configured_secret_names)
 
 
+def _effective_reasoning_effort(args):
+    value = getattr(args, "reasoning_effort", None) or provider_env("PUFFIN_REASONING_EFFORT")
+    if not value:
+        return None
+    normalized = str(value).strip().lower()
+    if normalized not in REASONING_EFFORT_CHOICES:
+        choices = ", ".join(REASONING_EFFORT_CHOICES)
+        raise ValueError(f"unknown reasoning effort: {value}. expected one of: {choices}")
+    return normalized
+
+
 def _build_model_client(args):
     provider = _effective_provider(args)
+    reasoning_effort = _effective_reasoning_effort(args)
     # CLI 只负责把 provider 选择翻译成具体 client。
     # 真正的提示词格式、缓存支持、HTTP 协议差异，都封装在 models.py 里。
     if provider == "scripted":
@@ -157,12 +171,17 @@ def _build_model_client(args):
             "PUFFIN_OPENAI_API_KEY",
             ("OPENAI_API_KEY", "PUFFIN_RIGHT_CODES_API_KEY", "RIGHT_CODES_API_KEY", "PUFFIN_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY"),
         )
+        api_mode = provider_env("PUFFIN_OPENAI_PROTOCOL", default="responses")
+        if api_mode not in ("responses", "chat"):
+            raise ValueError("PUFFIN_OPENAI_PROTOCOL must be responses or chat")
         return OpenAICompatibleModelClient(
             model=model,
             base_url=base_url,
             api_key=api_key,
             temperature=args.temperature,
             timeout=getattr(args, "openai_timeout", getattr(args, "ollama_timeout", 300)),
+            reasoning_effort=reasoning_effort,
+            api_mode=api_mode,
         )
     if provider == "anthropic":
         model = _effective_model(args, provider)
@@ -177,22 +196,25 @@ def _build_model_client(args):
             api_key=api_key,
             temperature=args.temperature,
             timeout=getattr(args, "openai_timeout", getattr(args, "ollama_timeout", 300)),
+            reasoning_effort=reasoning_effort,
         )
     if provider == "deepseek":
         model = _effective_model(args, provider)
         base_url = getattr(args, "base_url", None) or provider_env("PUFFIN_DEEPSEEK_API_BASE", ("DEEPSEEK_API_BASE",), DEFAULT_DEEPSEEK_BASE_URL)
         api_key = provider_env("PUFFIN_DEEPSEEK_API_KEY", ("DEEPSEEK_API_KEY",))
         protocol = provider_env("PUFFIN_DEEPSEEK_PROTOCOL", default="messages")
-        if protocol == "responses":
+        if protocol in ("responses", "chat"):
             return OpenAICompatibleModelClient(
                 model=model,
                 base_url=base_url,
                 api_key=api_key,
                 temperature=args.temperature,
                 timeout=getattr(args, "openai_timeout", getattr(args, "ollama_timeout", 300)),
+                reasoning_effort=reasoning_effort,
+                api_mode=protocol,
             )
         if protocol != "messages":
-            raise ValueError("PUFFIN_DEEPSEEK_PROTOCOL must be messages or responses")
+            raise ValueError("PUFFIN_DEEPSEEK_PROTOCOL must be messages, responses, or chat")
         return AnthropicCompatibleModelClient(
             model=model,
             base_url=base_url,
@@ -203,6 +225,7 @@ def _build_model_client(args):
             # provider-native thinking blocks. Keep the default transport mode
             # deterministic until that protocol is implemented end to end.
             thinking={"type": "disabled"},
+            reasoning_effort=reasoning_effort,
         )
 
     model = _effective_model(args, provider)
@@ -213,7 +236,50 @@ def _build_model_client(args):
         temperature=args.temperature,
         top_p=args.top_p,
         timeout=args.ollama_timeout,
+        reasoning_effort=reasoning_effort,
     )
+
+
+def _build_referee_client(args):
+    provider = getattr(args, "referee_provider", None)
+    script_path = getattr(args, "referee_script", None)
+    if not provider and script_path:
+        provider = "scripted"
+    if not provider:
+        return None, None
+    if provider not in PROVIDER_CHOICES:
+        raise ValueError(f"unknown referee provider: {provider}")
+    timeout = getattr(args, "openai_timeout", getattr(args, "ollama_timeout", 300))
+    if provider == "scripted":
+        if not script_path:
+            raise ValueError("scripted referee requires --referee-script <json-file>")
+        outputs = json.loads(Path(script_path).read_text(encoding="utf-8-sig"))
+        if not isinstance(outputs, list) or not outputs or not all(isinstance(x, str) for x in outputs):
+            raise ValueError("referee script must contain a nonempty JSON array of strings")
+        client = FakeModelClient(outputs)
+        client.model = getattr(args, "referee_model", None) or "referee-scripted"
+        return client, provider
+    if provider == "openai":
+        model = getattr(args, "referee_model", None) or DEFAULT_OPENAI_MODEL
+        base_url = getattr(args, "referee_base_url", None) or provider_env("PUFFIN_OPENAI_API_BASE", ("OPENAI_API_BASE",), DEFAULT_OPENAI_BASE_URL)
+        api_key = provider_env("PUFFIN_REFEREE_API_KEY", ("PUFFIN_OPENAI_API_KEY", "OPENAI_API_KEY", "PUFFIN_RIGHT_CODES_API_KEY"))
+        return OpenAICompatibleModelClient(model=model, base_url=base_url, api_key=api_key, temperature=0.1, timeout=timeout), provider
+    if provider == "anthropic":
+        model = getattr(args, "referee_model", None) or DEFAULT_ANTHROPIC_MODEL
+        base_url = getattr(args, "referee_base_url", None) or provider_env("PUFFIN_ANTHROPIC_API_BASE", ("ANTHROPIC_API_BASE",), DEFAULT_ANTHROPIC_BASE_URL)
+        api_key = provider_env("PUFFIN_REFEREE_API_KEY", ("PUFFIN_ANTHROPIC_API_KEY", "ANTHROPIC_API_KEY", "PUFFIN_RIGHT_CODES_API_KEY"))
+        return AnthropicCompatibleModelClient(model=model, base_url=base_url, api_key=api_key, temperature=0.1, timeout=timeout), provider
+    if provider == "deepseek":
+        model = getattr(args, "referee_model", None) or DEFAULT_DEEPSEEK_MODEL
+        base_url = getattr(args, "referee_base_url", None) or provider_env("PUFFIN_DEEPSEEK_API_BASE", ("DEEPSEEK_API_BASE",), DEFAULT_DEEPSEEK_BASE_URL)
+        api_key = provider_env("PUFFIN_REFEREE_API_KEY", ("PUFFIN_DEEPSEEK_API_KEY", "DEEPSEEK_API_KEY"))
+        protocol = provider_env("PUFFIN_REFEREE_PROTOCOL", ("PUFFIN_DEEPSEEK_PROTOCOL",), default="messages")
+        if protocol == "responses":
+            return OpenAICompatibleModelClient(model=model, base_url=base_url, api_key=api_key, temperature=0.1, timeout=timeout), provider
+        return AnthropicCompatibleModelClient(model=model, base_url=base_url, api_key=api_key, temperature=0.1, timeout=timeout, thinking={"type": "disabled"}), provider
+    model = getattr(args, "referee_model", None) or DEFAULT_OLLAMA_MODEL
+    host = getattr(args, "referee_host", None) or getattr(args, "host", DEFAULT_OLLAMA_HOST)
+    return OllamaModelClient(model=model, host=host, temperature=0.1, top_p=args.top_p, timeout=args.ollama_timeout), provider
 
 
 def build_welcome(agent, model, host):
@@ -289,7 +355,7 @@ def build_agent(args, *, worktree=None, approval_handler=None):
     if session_id == "latest":
         session_id = store.latest()
     if session_id:
-        return Puffin.from_session(
+        agent = Puffin.from_session(
             model_client=model,
             workspace=workspace,
             session_store=store,
@@ -305,21 +371,29 @@ def build_agent(args, *, worktree=None, approval_handler=None):
             allow_repo_plugins=bool(getattr(args, "allow_repo_plugins", False)),
             only_plugins=tuple(getattr(args, "plugin", ()) or ()),
         )
-    return Puffin(
-        sandbox=getattr(args, "sandbox", "none"),
-        worktree=worktree,
-        approval_handler=approval_handler,
-        model_client=model,
-        workspace=workspace,
-        session_store=store,
-        approval_policy=args.approval,
-        max_steps=args.max_steps,
-        max_new_tokens=args.max_new_tokens,
-        secret_env_names=configured_secret_names, preload_skills=getattr(args, "skill", ()) or (),
-        plugins_enabled=not getattr(args, "no_plugins", False),
-        allow_repo_plugins=bool(getattr(args, "allow_repo_plugins", False)),
-        only_plugins=tuple(getattr(args, "plugin", ()) or ()),
-    )
+    else:
+        agent = Puffin(
+            sandbox=getattr(args, "sandbox", "none"),
+            worktree=worktree,
+            approval_handler=approval_handler,
+            model_client=model,
+            workspace=workspace,
+            session_store=store,
+            approval_policy=args.approval,
+            max_steps=args.max_steps,
+            max_new_tokens=args.max_new_tokens,
+            secret_env_names=configured_secret_names, preload_skills=getattr(args, "skill", ()) or (),
+            plugins_enabled=not getattr(args, "no_plugins", False),
+            allow_repo_plugins=bool(getattr(args, "allow_repo_plugins", False)),
+            only_plugins=tuple(getattr(args, "plugin", ()) or ()),
+        )
+    agent.test_lock_mode = getattr(args, "test_lock", None)
+    agent.blind_review_mode = getattr(args, "blind_review", None)
+    agent.plan_with_referee = bool(getattr(args, "plan_with_referee", False))
+    referee_client, referee_provider = _build_referee_client(args)
+    agent.referee_client = referee_client
+    agent.referee_provider = referee_provider
+    return agent
 
 
 def build_arg_parser():
@@ -337,6 +411,24 @@ def build_arg_parser():
     parser.add_argument("--sandbox", choices=("none", "docker"), default="none", help="Execution environment for worktree commands.")
     parser.add_argument("--worktree", action="store_true", help="Run in a separate local Git worktree.")
     parser.add_argument("--phases", action="store_true", help="Run profile, plan, execution and verification in one checkout.")
+    parser.add_argument(
+        "--test-lock",
+        choices=("audit", "strict", "off"),
+        default=None,
+        help="Experimental zero-trust test lock policy (default off; audit warns, strict blocks PR).",
+    )
+    parser.add_argument(
+        "--blind-review",
+        choices=("audit", "strict", "off"),
+        default=None,
+        help="Experimental cross-model blind referee policy (default off; audit warns, strict blocks PR on reject).",
+    )
+    parser.add_argument("--referee-provider", choices=PROVIDER_CHOICES, default=None, help="Experimental referee/architect model provider.")
+    parser.add_argument("--referee-model", default=None, help="Experimental referee/architect model name.")
+    parser.add_argument("--referee-base-url", default=None, help="Experimental referee API base URL.")
+    parser.add_argument("--referee-host", default=None, help="Experimental referee Ollama host.")
+    parser.add_argument("--referee-script", default=None, help="JSON script array for scripted referee testing.")
+    parser.add_argument("--plan-with-referee", action="store_true", help="Experimental heterogeneous routing: use referee model for plan phase.")
     parser.add_argument("--max-run-steps", type=int, default=None, help="Total model calls (default 120) for a four-phase run.")
     parser.add_argument("--max-run-tokens", type=int, default=None, help="Total model tokens (default 400000) for a four-phase run.")
     parser.add_argument("--base", help="Starting commit for --worktree (default: HEAD).")
@@ -363,6 +455,12 @@ def build_arg_parser():
     parser.add_argument("--script", help="JSON file containing scripted model outputs.")
     parser.add_argument("--host", default=DEFAULT_OLLAMA_HOST, help="Ollama server URL.")
     parser.add_argument("--base-url", default=None, help="Provider API base URL for deepseek, openai, or anthropic.")
+    parser.add_argument(
+        "--reasoning-effort",
+        choices=REASONING_EFFORT_CHOICES,
+        default=None,
+        help="Reasoning / thinking effort level (off, minimal, low, medium, high, xhigh).",
+    )
     parser.add_argument("--ollama-timeout", type=int, default=300, help="Ollama request timeout in seconds.")
     parser.add_argument("--openai-timeout", type=int, default=300, help="OpenAI-compatible request timeout in seconds.")
     parser.add_argument("--resume", default=None, help="Session id to resume or 'latest'.")

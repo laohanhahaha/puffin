@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { shortAgo } from '../format'
 import { useRepoMetaMap } from '../repoMeta'
+import { useSettings } from '../settings'
 import { href, realMode, setWorkspace, useGateway, useNow, useWorkspace, type Route } from '../store'
 import type { Repo, Run, RunStatus } from '../types'
 import { GitHubConnection } from './GitHubConnection'
@@ -65,6 +66,7 @@ interface RepoGroup {
 
 export function SessionList({ route, onOpenPalette }: { route: Route; onOpenPalette?: () => void }) {
   const { runs, repos, connected, notice } = useGateway()
+  const settings = useSettings()
   const metaMap = useRepoMetaMap()
   const rawWorkspace = useWorkspace()
   const now = useNow(30_000)
@@ -254,6 +256,14 @@ export function SessionList({ route, onOpenPalette }: { route: Route; onOpenPale
           </svg>
           <span>插件</span>
         </a>
+        {settings.expWorktreeArena && (
+          <a className="side-nav-item" href="#/arena" aria-current={route.view === 'arena' ? 'page' : undefined}>
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M2.5 12.5V5.2l3.8 2.4L8 3.5l1.7 4.1 3.8-2.4v7.3H2.5Z" />
+            </svg>
+            <span>对比</span>
+          </a>
+        )}
       </div>
 
       {(realMode || groups.length > 3 || parents.length > 5) && (

@@ -1,9 +1,13 @@
 import type {
   ApprovalMode,
+  ArenaClient,
+  ArenaSlot,
+  ArenaView,
   BatchCampaignInput,
   CampaignView,
   CiDiagnosisResponse,
   CiFailuresResponse,
+  CreateArenaInput,
   CreateRunInput,
   CreateRunResult,
   DurableTopicSlug,
@@ -16,6 +20,8 @@ import type {
   GitHubClient,
   IssueDetail,
   ModelInput,
+  ModelPingResult,
+  ModelProbeInput,
   ModelsClient,
   ModelsResponse,
   PluginsClient,
@@ -205,6 +211,18 @@ export class RealGateway implements GatewayClient {
       this.post<ReleaseNotesResponse>('/api/studio/release-notes', input),
   }
 
+  readonly arena: ArenaClient = {
+    list: async () => {
+      const response = await fetch('/api/arenas', { cache: 'no-store' })
+      const data = (await response.json().catch(() => [])) as ArenaView[] & ApiError
+      if (!response.ok) throw new Error(apiErrorMessage(data, `读取赛马竞技场失败（${response.status}）。`))
+      return data
+    },
+    create: (input: CreateArenaInput) => this.post<ArenaView>('/api/arenas', input),
+    selectWinner: (id: string, winner: ArenaSlot, cancelOther = true) =>
+      this.post<ArenaView>(`/api/arenas/${encodeURIComponent(id)}/select`, { winner, cancelOther }),
+  }
+
   readonly models: ModelsClient = {
     list: async () => {
       const response = await fetch('/api/models', { cache: 'no-store' })
@@ -215,6 +233,8 @@ export class RealGateway implements GatewayClient {
     update: (id: string, input: ModelInput) => this.request<ModelsResponse>('PUT', `/api/models/${encodeURIComponent(id)}`, input),
     remove: (id: string) => this.request<ModelsResponse>('DELETE', `/api/models/${encodeURIComponent(id)}`),
     setDefault: (id?: string) => this.request<ModelsResponse>('POST', '/api/models/default', { id: id ?? null }),
+    ping: (id: string) => this.post<ModelPingResult>(`/api/models/${encodeURIComponent(id)}/ping`, {}),
+    probe: (input: ModelProbeInput) => this.post<ModelPingResult>('/api/models/probe', input),
   }
 
   readonly plugins: PluginsClient = {
@@ -240,7 +260,12 @@ export class RealGateway implements GatewayClient {
         ...input,
         base: input.base || undefined,
         modelId: input.modelId || undefined,
+        reasoningEffort: input.reasoningEffort || undefined,
         issueNumber: input.issueNumber || undefined,
+        testLock: input.testLock || undefined,
+        blindReview: input.blindReview || undefined,
+        refereeModelId: input.refereeModelId || undefined,
+        planWithReferee: input.planWithReferee || undefined,
       })
       return { ok: true, id }
     } catch (error) {

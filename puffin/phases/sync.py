@@ -82,6 +82,12 @@ def local_reason(data):
     verification = data.get('verification', {})
     if verification.get('status') != 'passed':
         return verification.get('reason', '验证未通过。')
+    lock = verification.get('test_lock') or {}
+    if lock.get('blocked'):
+        return lock.get('reason', '测试锁严格拦截了远程发布。')
+    blind = verification.get('blind_review') or {}
+    if blind.get('blocked'):
+        return blind.get('reason', '异构红军盲审拦截了远程发布。')
     check = data.get('sync_check', {})
     missing = [key for key in ('tests', 'docs') if check.get(key, 'missing') == 'missing']
     if missing:

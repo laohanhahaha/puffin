@@ -1,3 +1,4 @@
+import { getSettings } from '../settings'
 import type { Beat, ScenarioCtx } from './beats'
 import { profileBeats, publishBeats } from './beats'
 import { ledgerDiff } from './diffs'
@@ -89,6 +90,90 @@ export function ledgerScenario(ctx: ScenarioCtx): Beat[] {
     { t: 'verify', patch: { status: 'passed', testsAfter: 47 } },
     { t: 'step', phase: 'verify', ms: 400, step: { kind: 'system', title: '同步检查', output: '测试：新增 tests/test_invoices_pagination.py\n文档：docs/api.md、CHANGELOG.md 已更新' } },
     { t: 'sync', sync: { tests: 'added', docs: 'updated', rounds: 0 } },
+    ...(getSettings().expTestLock
+      ? ([
+          {
+            t: 'step',
+            phase: 'verify',
+            ms: 850,
+            step: {
+              kind: 'system',
+              title: '零信任测试锁：红→绿变异证明通过',
+              detail: '基线锁 untouched · 红绿检验 proven（回退源码后 3 项新增游标用例必红，恢复源码后 47 项全绿）',
+            },
+          },
+          {
+            t: 'verify',
+            patch: {
+              test_lock: {
+                mode: getSettings().defaultTestLock,
+                verdict: 'verified',
+                blocked: false,
+                violations: [],
+                baselineLock: {
+                  status: 'untouched',
+                  touchedFiles: [],
+                  tamperedAssertions: [],
+                  detail: '未修改或删除任何存量基线测试文件。',
+                },
+                redGreen: {
+                  status: 'proven',
+                  source: 'mutation_replay',
+                  exitCode: 1,
+                  durationMs: 790,
+                  failingOnBase: [
+                    'tests/test_invoices_pagination.py::test_cursor_roundtrip',
+                    'tests/test_invoices_pagination.py::test_cursor_pages_do_not_overlap',
+                  ],
+                  outputTail: "ModuleNotFoundError: No module named 'app.services.pagination'\n3 errors during collection in 0.41s",
+                  detail: '回退本次源码改动后测试必红（失败），恢复源码后转绿（通过）。',
+                },
+              },
+            },
+          },
+        ] as Beat[])
+      : []),
+    ...(getSettings().expBlindReview
+      ? ([
+          {
+            t: 'step',
+            phase: 'verify',
+            ms: 920,
+            step: {
+              kind: 'system',
+              title: '异构红军盲审（claude-sonnet-4-6）：盲审通过',
+              detail: '健康分 92 · 独立校验游标编解码与旧版 page 参数兼容契约，发现 1 项提示建议',
+            },
+          },
+          {
+            t: 'verify',
+            patch: {
+              blind_review: {
+                mode: getSettings().defaultBlindReview,
+                status: 'completed',
+                verdict: 'approve',
+                score: 92,
+                provider: 'anthropic',
+                model: 'claude-sonnet-4-6',
+                durationMs: 920,
+                tokens: 1180,
+                blocked: false,
+                summary: '游标解码与 (created_at, id) 复合过滤逻辑严谨，旧版 page 弃用兼容保留完整。',
+                findings: [
+                  {
+                    severity: 'info',
+                    file: 'app/services/pagination.py',
+                    line: 14,
+                    title: '非法 Base64 游标异常映射建议明确化',
+                    detail: '当前 decode 对损坏的游标抛出 ValueError，建议确认全局异常处理器已映射为 HTTP 400。',
+                    suggestion: '在路由层或统一异常拦截器中补充损坏 cursor 返回 400 Bad Request 的断言。',
+                  },
+                ],
+              },
+            },
+          },
+        ] as Beat[])
+      : []),
     ...publishBeats(ctx, '5d1e07c4b2a9f8e360c71d4a2b9e0f53c8a14d6e', 'feat(invoices): /v1/invoices 支持游标分页', 214),
   ]
 }

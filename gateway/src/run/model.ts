@@ -1,11 +1,16 @@
 import { BadRequestException } from '@nestjs/common'
+import type { ModelReasoningEffort } from '../models/models.js'
 import type { Round } from './follow-up.js'
 import type { Budget } from './resume.js'
 import { validRef } from '../project/projects.js'
-import type { PhaseId, PhaseReport, PhaseState, Plan, Profile, Verification, Sync } from './phase-events.js'
+import type { PhaseId, PhaseReport, PhaseState, Plan, Profile, Verification, Sync, TestLockMode } from './phase-events.js'
 
 export type Mode = 'ask' | 'auto' | 'never'
-export interface Input { repoId: string; base?: string; task: string; approvalMode: Mode; publish: boolean; modelId?: string; issueNumber?: number }
+export interface Input {
+  repoId: string; base?: string; task: string; approvalMode: Mode; publish: boolean
+  modelId?: string; reasoningEffort?: ModelReasoningEffort; issueNumber?: number
+  testLock?: TestLockMode; blindReview?: TestLockMode; refereeModelId?: string; planWithReferee?: boolean
+}
 export type Status = 'queued' | 'running' | 'awaiting_approval' | 'delivered' | 'delivered_local' | 'failed' | 'cancelled'
 export interface Summary { provider?:'github'|'gitlab'; branch?:string; pr_url?:string; pr_number?: number; pushed_at?: number; base_sha: string; worktree_path: string; head_sha?: string; commit_error?: string; changed_files: unknown[] }
 export interface Skills { available: {name:string; source:'user'|'repo'}[]; loaded:string[]; preloaded:string[] }
@@ -26,11 +31,17 @@ export interface Run extends Input {
   finishedAt?: number; finalAnswer?: string; changes?: Summary; delivery?: {kind: 'pr'|'pr_update'|'local'; reason: string; manualCommands?: string[]}
 }
 export function validate(input: Input, taskLimit = 4000) {
-  if (!input || typeof input !== 'object' || Object.keys(input).some(k => !['repoId','base','task','approvalMode','publish','modelId','issueNumber'].includes(k))) throw new BadRequestException('任务字段无效。')
+  const allowed = ['repoId','base','task','approvalMode','publish','modelId','reasoningEffort','issueNumber','testLock','blindReview','refereeModelId','planWithReferee']
+  if (!input || typeof input !== 'object' || Object.keys(input).some(k => !allowed.includes(k))) throw new BadRequestException('任务字段无效。')
   if (typeof input.task !== 'string' || !input.task.trim() || input.task.includes('\0') || input.task.length > taskLimit) throw new BadRequestException(`任务文本必须为 1 至 ${taskLimit} 字。`)
   if (input.base !== undefined && !validRef(input.base)) throw new BadRequestException('基线引用无效。')
   if (input.modelId !== undefined && (typeof input.modelId !== 'string' || !/^[\w-]{1,64}$/.test(input.modelId))) throw new BadRequestException('模型标识无效。')
+  if (input.reasoningEffort !== undefined && !['off','minimal','low','medium','high','xhigh'].includes(input.reasoningEffort)) throw new BadRequestException('思考强度参数无效。')
+  if (input.refereeModelId !== undefined && (typeof input.refereeModelId !== 'string' || !/^[\w-]{1,64}$/.test(input.refereeModelId))) throw new BadRequestException('盲审模型标识无效。')
   if (input.issueNumber !== undefined && (!Number.isSafeInteger(input.issueNumber) || input.issueNumber < 1 || input.issueNumber > 100000000)) throw new BadRequestException('Issue 编号无效。')
+  if (input.testLock !== undefined && !['audit','strict','off'].includes(input.testLock)) throw new BadRequestException('测试锁策略无效。')
+  if (input.blindReview !== undefined && !['audit','strict','off'].includes(input.blindReview)) throw new BadRequestException('盲审策略无效。')
+  if (input.planWithReferee !== undefined && typeof input.planWithReferee !== 'boolean') throw new BadRequestException('阶段混排选项无效。')
   if (!['ask','auto','never'].includes(input.approvalMode) || typeof input.publish !== 'boolean') throw new BadRequestException('审批模式或发布选项无效。')
 }
 export function newRun(input: Input, base: string, stepLimit: number): Run {

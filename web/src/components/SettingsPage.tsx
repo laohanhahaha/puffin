@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { resetSettings, updateSettings, useSettings, type DensityMode, type ThemeMode } from '../settings'
-import { exitView, gateway, href, realMode, setWorkspace, useGateway, type SettingsSection } from '../store'
-import type { ApprovalMode, GatewayRuntimeSettings } from '../types'
+import { enabledLabsCount, resetSettings, updateSettings, useSettings, type DensityMode, type PaperTone, type ThemeMode } from '../settings'
+import { gateway, href, realMode, setWorkspace, useGateway, type SettingsSection } from '../store'
+import type { ApprovalMode, GatewayRuntimeSettings, TestLockMode } from '../types'
 import { GitHubConnection } from './GitHubConnection'
 import { ModelsSettings } from './ModelsSettings'
 
 const NAV: { id: SettingsSection; label: string; desc: string }[] = [
-  { id: 'appearance', label: '外观与界面', desc: '主题配色、字号密度与步骤流默认展开' },
-  { id: 'models', label: '模型配置', desc: '手动添加多厂商与第三方中转模型，设置默认工作模型' },
+  { id: 'appearance', label: '外观与界面', desc: '主题、字号密度与步骤展开方式' },
+  { id: 'labs', label: '实验性功能', desc: '默认关闭，不影响正常流程与开销' },
+  { id: 'models', label: '模型配置', desc: '添加官方或中转模型，设置默认工作模型' },
   { id: 'tasks', label: '任务与审批', desc: '新任务默认值、快捷键与桌面通知' },
   { id: 'workspace', label: '工作空间与同步', desc: '默认仓库、启动同步与 GitHub 连接' },
   { id: 'gateway', label: '网关与安全', desc: '只读运行策略、白名单与模型环境' },
@@ -17,6 +18,13 @@ const THEMES: { id: ThemeMode; label: string }[] = [
   { id: 'dark', label: '深色' },
   { id: 'light', label: '浅色' },
   { id: 'system', label: '跟随系统' },
+]
+
+const PAPER_TONES: { id: PaperTone; label: string; swatch: string }[] = [
+  { id: 'matte', label: 'E-Ink 雾灰', swatch: '#f2f3f5' },
+  { id: 'mist', label: '冷雾降眩', swatch: '#f5f6f8' },
+  { id: 'stone', label: '暖石棉纸', swatch: '#f2f1ed' },
+  { id: 'white', label: '高对比纯白', swatch: '#ffffff' },
 ]
 
 const DENSITIES: { id: DensityMode; label: string }[] = [
@@ -29,6 +37,12 @@ const APPROVAL_MODES: { id: ApprovalMode; label: string; hint: string }[] = [
   { id: 'ask', label: '每步确认', hint: '计划和发布前都停下来等你批准' },
   { id: 'auto', label: '自动推进', hint: '计划自动放行，发布由勾选决定' },
   { id: 'never', label: '只在本地提交', hint: '不推送、不开 PR，改动留在 worktree' },
+]
+
+const TEST_LOCK_MODES: { id: TestLockMode; label: string; hint: string }[] = [
+  { id: 'audit', label: '仅提醒', hint: '在审阅页标出警告，不拦推送' },
+  { id: 'strict', label: '拦截推送', hint: '发现问题时禁止推送和提 PR' },
+  { id: 'off', label: '关闭', hint: '仅运行常规测试' },
 ]
 
 const SPEEDS = [0.5, 1, 2, 4]
@@ -108,17 +122,17 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
     setResetNote('已恢复所有本地偏好设置和默认工作空间。')
   }
 
-  const shellRef = useRef<HTMLElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
   const sectionRefs = useRef<Partial<Record<SettingsSection, HTMLElement | null>>>({})
   const firstScroll = useRef(true)
   const [spy, setSpy] = useState<SettingsSection>(section)
 
   const scrollToSection = useCallback((id: SettingsSection, smooth = true) => {
-    const shell = shellRef.current
+    const body = bodyRef.current
     const el = sectionRefs.current[id]
-    if (!shell || !el) return
-    const top = shell.scrollTop + el.getBoundingClientRect().top - shell.getBoundingClientRect().top - 14
-    shell.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' })
+    if (!body || !el) return
+    const top = body.scrollTop + el.getBoundingClientRect().top - body.getBoundingClientRect().top - 12
+    body.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' })
   }, [])
 
   useEffect(() => {
@@ -127,15 +141,15 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
   }, [section, scrollToSection])
 
   const onScroll = () => {
-    const shell = shellRef.current
-    if (!shell) return
-    const threshold = shell.getBoundingClientRect().top + 96
+    const body = bodyRef.current
+    if (!body) return
+    const threshold = body.getBoundingClientRect().top + 96
     let current: SettingsSection = NAV[0].id
     for (const item of NAV) {
       const el = sectionRefs.current[item.id]
       if (el && el.getBoundingClientRect().top <= threshold) current = item.id
     }
-    if (shell.scrollTop + shell.clientHeight >= shell.scrollHeight - 4) current = NAV[NAV.length - 1].id
+    if (body.scrollTop + body.clientHeight >= body.scrollHeight - 4) current = NAV[NAV.length - 1].id
     setSpy((prev) => (prev === current ? prev : current))
   }
 
@@ -162,15 +176,9 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
   }
 
   return (
-    <section className="t st-shell" aria-label="设置" ref={shellRef} onScroll={onScroll}>
+    <section className="t st-shell" aria-label="设置">
       <div className="st-wrap">
         <aside className="st-nav" aria-label="设置分类">
-          <button type="button" className="st-back" onClick={() => exitView('settings')}>
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-              <path d="M9.8 3.5 5.3 8l4.5 4.5" />
-            </svg>
-            返回工作台
-          </button>
           <h1>设置</h1>
           <div className="st-tabs">
             {NAV.map((item) => (
@@ -179,10 +187,10 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
                 className="st-tab"
                 href={href({ view: 'settings', section: item.id })}
                 aria-current={spy === item.id ? 'page' : undefined}
+                title={item.desc}
                 onClick={() => scrollToSection(item.id)}
               >
                 <span>{item.label}</span>
-                <small>{item.desc}</small>
               </a>
             ))}
           </div>
@@ -193,28 +201,19 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
                 <span className="st-nav-dot" data-on={realMode ? connected : true} aria-hidden />
                 {realMode ? (connected ? '已连接' : '重连中') : '演示模式'}
               </dd>
-              <dt>默认模型</dt>
+              <dt>模型</dt>
               <dd title={runtime?.model}>{runtime?.modelName ?? runtime?.model ?? (realMode ? '读取中…' : 'mock-script')}</dd>
-              <dt>纳管仓库</dt>
+              <dt>仓库</dt>
               <dd>{runtime?.repoSummary.total ?? repos.length} 个</dd>
             </dl>
             <div className="st-nav-meta">
-              <strong>Puffin</strong>
+              <span>Puffin</span>
               <code>v0.1.0</code>
             </div>
-            <p>
-              数据目录 <code>~/.puffin</code>
-            </p>
-            <p>
-              <kbd>Ctrl+K</kbd> 命令面板
-            </p>
-            <p>
-              <kbd>Alt+←</kbd> 返回上一级
-            </p>
           </div>
         </aside>
 
-        <div className="st-body">
+        <div className="st-body" ref={bodyRef} onScroll={onScroll}>
           <section {...sectionProps('appearance')}>
             {sectionHead('appearance')}
             <div className="st-group">
@@ -236,6 +235,29 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
                   ))}
                 </div>
               </div>
+
+              {settings.theme !== 'dark' && (
+                <div className="st-row">
+                  <div className="st-info">
+                    <strong>浅色护眼底色</strong>
+                    <small>浅色模式下微调漫反射画布色温，降低长时间审阅 Diff 与长文本时的眩光疲劳。</small>
+                  </div>
+                  <div className="st-paper-swatches" role="group" aria-label="浅色护眼底色">
+                    {PAPER_TONES.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className="st-paper-btn"
+                        aria-pressed={settings.paperTone === item.id}
+                        onClick={() => updateSettings({ paperTone: item.id })}
+                      >
+                        <span className="st-paper-dot" style={{ background: item.swatch }} aria-hidden />
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               <div className="st-row">
                 <div className="st-info">
@@ -265,6 +287,121 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
                   type="checkbox"
                   checked={settings.expandStepsByDefault}
                   onChange={(e) => updateSettings({ expandStepsByDefault: e.target.checked })}
+                />
+              </label>
+            </div>
+          </section>
+
+          <section {...sectionProps('labs')}>
+            {sectionHead(
+              'labs',
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={enabledLabsCount(settings) === 3}
+                  onClick={() =>
+                    updateSettings({
+                      expTestLock: true,
+                      expBlindReview: true,
+                      expWorktreeArena: true,
+                    })
+                  }
+                >
+                  一键开启全部
+                </button>
+                <button
+                  type="button"
+                  className="btn"
+                  disabled={enabledLabsCount(settings) === 0}
+                  onClick={() =>
+                    updateSettings({
+                      expTestLock: false,
+                      expBlindReview: false,
+                      expWorktreeArena: false,
+                    })
+                  }
+                >
+                  全部恢复关闭
+                </button>
+              </div>,
+            )}
+            <div className="st-group">
+              <label className="st-row st-check-row">
+                <div className="st-info">
+                  <strong>防偷改测试</strong>
+                  <small>提交前复跑旧测试，揪出偷改断言或无效假测试。</small>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.expTestLock}
+                  onChange={(e) => updateSettings({ expTestLock: e.target.checked })}
+                />
+              </label>
+              {settings.expTestLock && (
+                <div className="st-row">
+                  <div className="st-info">
+                    <strong>异常时处理</strong>
+                    <small>{TEST_LOCK_MODES.find((m) => m.id === settings.defaultTestLock)?.hint}</small>
+                  </div>
+                  <select
+                    className="st-select"
+                    aria-label="异常时处理"
+                    value={settings.defaultTestLock === 'off' ? 'audit' : settings.defaultTestLock}
+                    onChange={(e) => updateSettings({ defaultTestLock: e.target.value as TestLockMode })}
+                  >
+                    <option value="audit">仅提醒</option>
+                    <option value="strict">拦截推送</option>
+                  </select>
+                </div>
+              )}
+
+              <label className="st-row st-check-row">
+                <div className="st-info">
+                  <strong>独立模型审代码</strong>
+                  <small>用另一个模型只看代码改动做审查，不看对话过程。</small>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.expBlindReview}
+                  onChange={(e) => updateSettings({ expBlindReview: e.target.checked })}
+                />
+              </label>
+              {settings.expBlindReview && (
+                <div className="st-row">
+                  <div className="st-info">
+                    <strong>打回时处理</strong>
+                    <small>审查不通过时选择仅提醒或拦截推送。</small>
+                  </div>
+                  <select
+                    className="st-select"
+                    aria-label="打回时处理"
+                    value={settings.defaultBlindReview === 'off' ? 'audit' : settings.defaultBlindReview}
+                    onChange={(e) => updateSettings({ defaultBlindReview: e.target.value as TestLockMode })}
+                  >
+                    <option value="audit">仅提醒</option>
+                    <option value="strict">拦截推送</option>
+                  </select>
+                </div>
+              )}
+
+              <label className="st-row st-check-row">
+                <div className="st-info">
+                  <strong>双模型对比</strong>
+                  <small>
+                    同一任务同时跑两个模型，左右对比结果后择优。
+                    {settings.expWorktreeArena && (
+                      <>
+                        {' '}
+                        <a href="#/arena">打开 ↗</a>
+                      </>
+                    )}
+                  </small>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={settings.expWorktreeArena}
+                  onChange={(e) => updateSettings({ expWorktreeArena: e.target.checked })}
                 />
               </label>
             </div>

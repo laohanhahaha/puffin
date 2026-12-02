@@ -23,6 +23,18 @@ export class ModelsApi {
     return this.models.setDefault(body)
   }
 
+  @Post('probe')
+  @Header('Cache-Control', 'no-store')
+  probe(@Body() body: unknown) {
+    return this.models.probe(body)
+  }
+
+  @Post(':id/ping')
+  @Header('Cache-Control', 'no-store')
+  ping(@Param('id') id: string) {
+    return this.models.ping(id)
+  }
+
   @Put(':id')
   @Header('Cache-Control', 'no-store')
   update(@Param('id') id: string, @Body() body: unknown) {

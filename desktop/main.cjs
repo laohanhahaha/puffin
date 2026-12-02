@@ -1,5 +1,5 @@
 'use strict'
-const { app, BrowserWindow, dialog, Menu, nativeTheme, shell } = require('electron')
+const { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, shell } = require('electron')
 const { execFileSync, spawn } = require('node:child_process')
 const { existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs')
 const http = require('node:http')
@@ -221,6 +221,20 @@ function buildMenu(appUrl) {
   Menu.setApplicationMenu(Menu.buildFromTemplate(template))
 }
 
+const TITLE_BAR_HEIGHT = 38
+
+function titleBarOverlayFor(theme = 'dark', paperTone = 'matte') {
+  const dark = theme !== 'light'
+  if (dark) return { color: '#0f1115', symbolColor: '#b4bcc9', height: TITLE_BAR_HEIGHT }
+  const toneBg = {
+    matte: '#f2f3f5',
+    mist: '#f5f6f8',
+    stone: '#f2f1ed',
+    white: '#ffffff',
+  }
+  return { color: toneBg[paperTone] ?? '#f2f3f5', symbolColor: '#2a2f3a', height: TITLE_BAR_HEIGHT }
+}
+
 function createWindow(appUrl) {
   const saved = readJsonSafe(WINDOW_STATE_PATH, { width: 1320, height: 840 })
   const iconPath = join(__dirname, 'assets', process.platform === 'win32' ? 'puffin.ico' : 'puffin.png')
@@ -234,11 +248,15 @@ function createWindow(appUrl) {
     ...(Number.isFinite(saved.x) && Number.isFinite(saved.y) ? { x: saved.x, y: saved.y } : {}),
     minWidth: 900,
     minHeight: 620,
-    backgroundColor: '#09090b',
+    backgroundColor: '#0f1115',
     icon: existsSync(iconPath) ? iconPath : undefined,
     autoHideMenuBar: true,
+    titleBarStyle: 'hidden',
+    titleBarOverlay: titleBarOverlayFor('dark', 'matte'),
+    trafficLightPosition: { x: 12, y: 11 },
     show: true,
     webPreferences: {
+      preload: join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -309,6 +327,16 @@ if (!gotLock) {
   })
 
   app.whenReady().then(async () => {
+    ipcMain.on('puffin:titlebar-theme', (_event, opts) => {
+      if (!mainWindow || mainWindow.isDestroyed() || process.platform === 'darwin') return
+      const nextTheme = opts && opts.theme === 'light' ? 'light' : 'dark'
+      const nextTone = opts && typeof opts.paperTone === 'string' ? opts.paperTone : 'matte'
+      try {
+        mainWindow.setTitleBarOverlay(titleBarOverlayFor(nextTheme, nextTone))
+      } catch {
+        // Ignore on platforms where titleBarOverlay is unavailable.
+      }
+    })
     try {
       const appUrl = await startBackendAndServer()
       buildMenu(appUrl)

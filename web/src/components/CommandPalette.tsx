@@ -75,6 +75,28 @@ export function CommandPalette({
       keywords: 'new task 新建 任务 创建',
       run: () => closeAnd(() => go({ view: 'new', repo: activeRepo })),
     },
+    ...(settings.expWorktreeArena
+      ? [
+          {
+            id: 'act-arena',
+            group: '操作' as const,
+            title: '打开双模型并行对比',
+            subtitle: '同一需求同时交给两个模型独立实现，左右对比改动、耗时和费用并择优',
+            badge: '实验',
+            keywords: 'arena 赛马 竞技场 pk 双模型 对比 worktree',
+            run: () => closeAnd(() => go({ view: 'arena' })),
+          },
+        ]
+      : []),
+    {
+      id: 'act-labs',
+      group: '操作',
+      title: '管理实验性功能',
+      subtitle: '按需开启防偷改测试、独立模型审代码与双模型对比',
+      badge: '实验',
+      keywords: 'labs experimental 实验 功能 测试 审查 盲审 对比 赛马',
+      run: () => closeAnd(() => go({ view: 'settings', section: 'labs' })),
+    },
     {
       id: 'act-fleet',
       group: '操作',

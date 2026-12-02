@@ -17,9 +17,33 @@ export interface Round {
   n: number; exitCode: number; durationMs: number; passed: number; failed: number
   failing: string[]; outputTail: string; purpose?: string; countsKnown?: boolean
 }
+export type TestLockMode = 'audit' | 'strict' | 'off'
+export interface BaselineLockReport {
+  status: string; touchedFiles: string[]; tamperedAssertions: string[]
+  exitCode?: number; durationMs?: number; failing?: string[]; outputTail?: string; detail?: string
+}
+export interface RedGreenReport {
+  status: string; source?: string; timedOut?: boolean
+  exitCode?: number; durationMs?: number; failingOnBase?: string[]; outputTail?: string; detail?: string
+}
+export interface TestLockReport {
+  mode: TestLockMode; verdict: string; blocked: boolean; violations?: string[]; reason?: string
+  baselineLock: BaselineLockReport; redGreen: RedGreenReport
+}
+export interface BlindReviewFinding {
+  severity: 'high' | 'medium' | 'info'; title: string; detail: string; suggestion: string
+  file?: string; line?: number
+}
+export interface BlindReviewReport {
+  mode: TestLockMode; status: string; verdict?: 'approve' | 'caution' | 'reject'; score?: number
+  provider?: string; model?: string; durationMs?: number; tokens?: number; blocked: boolean
+  summary?: string; reason?: string; error?: string; findings: BlindReviewFinding[]
+}
 export interface Verification {
   test_command: string; status: string; maxFixRounds: number; rounds: Round[]
   testsBefore: number; testsAfter?: number; suspicious: boolean; suspiciousReason?: string; reason?: string
+  test_lock?: TestLockReport
+  blind_review?: BlindReviewReport
 }
 export interface Sync { tests: string; docs: string; rounds: number; testsReason?: string; docsReason?: string }
 export interface PhaseReport { phases?: PhaseState[]; plan?: Plan; profile?: Profile; verification?: Verification; sync_check?: Sync }
@@ -27,6 +51,8 @@ export interface PhaseEvent extends Partial<PhaseState>, Partial<Round> {
   event: string; phase?: PhaseId; profile?: Profile; plan?: Plan; verification?: Verification
   subtask_id?: string; changed_files?: string[]; test_command?: string; testsBefore?: number; maxFixRounds?: number
   tests?: string; docs?: string; testsReason?: string; docsReason?: string; rounds?: number
+  mode?: TestLockMode; verdict?: string; blocked?: boolean; baselineStatus?: string; redGreenStatus?: string; violations?: string[]
+  score?: number; model?: string; findingCount?: number; summary?: string
 }
 
 export function applyPhase(run: Run, event: PhaseEvent): boolean {

@@ -54,7 +54,13 @@ class PhaseRun:
         if max_calls is not None:
             steps = min(steps, max_calls)
         agent = self.agent
-        client = agent.model_client
+        use_referee = (
+            label == 'plan'
+            and getattr(agent, 'plan_with_referee', False)
+            and getattr(agent, 'referee_client', None) is not None
+        )
+        original_client = agent.model_client
+        client = agent.referee_client if use_referee else original_client
         section = f'{label}:{key}'
         if isinstance(client, PhaseScript):
             client.select(label, key, self.offsets.get(section, 0))
@@ -67,7 +73,7 @@ class PhaseRun:
         try:
             result = self.loop.segment(self.state, prompt, steps, new_tokens, tools)
         finally:
-            agent.model_client = client
+            agent.model_client = original_client
             self.offsets[section] = self.offsets.get(section, 0) + meter.returned
         if isinstance(result.error, PhaseStop):
             raise result.error
